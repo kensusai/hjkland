@@ -1,7 +1,7 @@
 /**
  * Cross-context composition (docs/architecture.md モジュール分割): folding a
  * finished attempt / session into the Profile. This is where practice,
- * progression and (later) curriculum meet — ui calls these and renders the
+ * progression and curriculum meet — ui calls these and renders the
  * outcome, never computing rules itself.
  */
 import type { Attempt } from "./practice/attempt";

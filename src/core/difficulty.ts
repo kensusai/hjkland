@@ -20,7 +20,7 @@ export interface DifficultyConfig {
   showHints: boolean;
   /** Show the model-solution 答え合わせ in the result modal. */
   showSolution: boolean;
-  /** Show the live INPUT key log while playing. */
+  /** Show the live key log (インプット) while playing. */
   showKeyLog: boolean;
 }
 

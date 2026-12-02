@@ -5,8 +5,9 @@ import { openProgressStore } from "./storage/indexedDbProgressStore";
 import { App } from "./ui/App";
 import "./ui/index.css";
 
-// main is the only place allowed to know every module: it wires core ports to
-// their implementations (vim/storage) and boots the UI (ADR-0005).
+// main boots the UI with the two things only it may choose: the real
+// ProgressStore (IndexedDB) and the system clock. The vim engine and the
+// cloud backup are created inside ui (docs/architecture.md 依存方向).
 const systemClock: Clock = { now: () => new Date() };
 
 const root = document.getElementById("root");

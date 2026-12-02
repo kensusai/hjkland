@@ -24,14 +24,10 @@ import {
   toCoreProfile,
 } from "./schema";
 
-export interface IndexedDbProgressStore extends ProgressStore {
-  close(): void;
-}
-
 export async function openProgressStore(options?: {
   /** For tests: an alternative IndexedDB database name. */
   databaseName?: string;
-}): Promise<IndexedDbProgressStore> {
+}): Promise<ProgressStore> {
   const db = await openDB(options?.databaseName ?? DB_NAME, DB_VERSION, {
     upgrade(database, oldVersion, newVersion, tx) {
       runMigrations(database, oldVersion, newVersion, tx);
@@ -46,15 +42,16 @@ export async function openProgressStore(options?: {
     },
     blocking() {
       // We are the old connection an upgrading tab is waiting on. Closing
-      // makes this tab's next store call fail loudly instead of stalling
-      // the other tab forever — reloading this tab recovers.
+      // makes this tab's next store call fail instead of stalling the
+      // other tab forever. ui turns a failed write into an on-screen
+      // "reload" notice (ui/store.ts reportingWrites) — reloading recovers.
       db.close();
     },
   });
   return new Store(db);
 }
 
-class Store implements IndexedDbProgressStore {
+class Store implements ProgressStore {
   constructor(private readonly db: IDBPDatabase) {}
 
   async loadProfile(): Promise<Profile> {
@@ -141,9 +138,5 @@ class Store implements IndexedDbProgressStore {
       await tx.objectStore("dailyChallenges").put(daily);
     }
     await tx.done;
-  }
-
-  close(): void {
-    this.db.close();
   }
 }

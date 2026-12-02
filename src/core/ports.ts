@@ -1,6 +1,7 @@
 /**
  * Ports: the only doorway between core and the outside world (ADR-0005).
- * Implementations live in src/vim/ and src/storage/; main.tsx wires them up.
+ * Implementations live in src/vim/ and src/storage/; main.tsx hands the
+ * store and clock to the UI, which mounts the engine itself.
  * core must never reach for browser APIs, ambient time, or randomness —
  * everything comes in through these interfaces so rules R1–R19 stay testable.
  */
@@ -35,7 +36,8 @@ export interface VimEngine {
    *
    * Ordering contract: for the key that causes a change, implementations
    * MUST emit onKeystroke before onBufferChange — the session counts the
-   * clearing key first, then judges (a zero-count judgment is a RangeError).
+   * clearing key first, then judges (an uncounted clearing key would make the
+   * attempt one keystroke cheaper than it was).
    */
   onBufferChange(listener: (buffer: string) => void): () => void;
 }

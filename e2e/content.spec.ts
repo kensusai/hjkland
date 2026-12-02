@@ -66,7 +66,11 @@ async function replay(page: Page, exercises: Replayable[]): Promise<string[]> {
     for (const token of exercise.solution) {
       if (token.startsWith(":")) {
         // An Ex command is typed as its characters plus Enter.
-        for (const ch of token) {
+        // The command line is a panel that takes focus after ":"; on a slow
+        // machine the rest of the command can outrun it.
+        await page.keyboard.press(":");
+        await page.locator(".cm-vim-panel input").waitFor();
+        for (const ch of token.slice(1)) {
           await page.keyboard.press(ch === " " ? "Space" : ch);
         }
         await page.keyboard.press("Enter");
@@ -74,7 +78,21 @@ async function replay(page: Page, exercises: Replayable[]): Promise<string[]> {
         await page.keyboard.press(KEYMAP[token] ?? token);
       }
     }
-    await page.waitForTimeout(15);
+    // Wait for the buffer to settle on the target instead of a fixed pause
+    // (a fixed 15ms was too short on CI); a miss falls through and is
+    // reported with the buffer that was actually reached.
+    await page
+      .waitForFunction(
+        (target) =>
+          (
+            window as unknown as {
+              __harness: { engine: { currentBuffer(): string } };
+            }
+          ).__harness.engine.currentBuffer() === target,
+        exercise.target,
+        { timeout: 2000 },
+      )
+      .catch(() => undefined);
     const { buffer, counted } = await page.evaluate(() => {
       const { __harness: harness } = window as unknown as {
         __harness: { engine: { currentBuffer(): string }; counted: number };

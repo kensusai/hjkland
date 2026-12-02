@@ -207,6 +207,11 @@ export function createCodeMirrorVimEngine(
       // (Key mappings such as Y are not global state: the module-level
       // Vim.map above stays in force. Re-mapping here would stack one more
       // entry on the library's keymap list per exercise.)
+      // A vim message (Ex error, "no match") closes itself on a timer that
+      // belongs to the outgoing vim instance but acts on this same view. Left
+      // running, it removes the NEXT exercise's command line mid-typing and
+      // the rest of the command lands in the buffer as normal-mode keys.
+      cm().state.currentNotificationClose?.();
       view.setState(makeState(initialBuffer));
       setMode("normal");
       editable = true;

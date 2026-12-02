@@ -5,7 +5,15 @@
  * curriculum area; results are summarized in docs/vim-coverage.md — keep
  * that table in sync when adding cases here.
  */
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { Vim } from "@replit/codemirror-vim";
 import { installCodeMirrorDomStubs } from "./cmDomStubs";
 import {
@@ -456,4 +464,29 @@ describe("area 6 candidates: search (/ ? n N * # ; ,)", () => {
   // NOTE: / and ? open the search dialog, which sendKey cannot drive — the
   // typed pattern would execute as normal-mode commands. Search lessons are
   // verified with real key events in e2e/content.spec.ts.
+});
+
+describe("reset() and leftover vim notifications", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // A vim message (e.g. an Ex error) closes itself on a timer. If that timer
+  // outlives the exercise it would tear down the NEXT exercise's command
+  // line mid-typing, and the rest of the command would be typed into the
+  // buffer as normal-mode keys.
+  it("a message from the previous exercise cannot close the next exercise's command line", () => {
+    vi.useFakeTimers();
+    engine.reset("one");
+    engine.sendEx("nosuchcommand");
+    expect(engine.view.dom.querySelector(".cm-vim-panel")).not.toBeNull();
+
+    engine.reset("two");
+    expect(engine.view.dom.querySelector(".cm-vim-panel")).toBeNull();
+    engine.sendKey(":");
+    expect(engine.view.dom.querySelector(".cm-vim-panel input")).not.toBeNull();
+
+    vi.advanceTimersByTime(20_000);
+    expect(engine.view.dom.querySelector(".cm-vim-panel input")).not.toBeNull();
+  });
 });

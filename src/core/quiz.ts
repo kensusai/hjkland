@@ -15,9 +15,14 @@
  *   - edit items show a before→after text change unique to that command;
  *   - motion items change nothing but the cursor, shown with the ▮ marker,
  *     so a motion is never presented as an edit.
+ * "Exactly one" is enforced by src/vim/quizBank.test.ts, which replays every
+ * same-category label through the real engine: decoys are drawn from that
+ * pool, so an item another label can also produce would mark a right answer
+ * wrong. Mind the easy collisions when authoring — f/t reach any character
+ * to the right, w/e/$ reach word and line ends, 0/gg reach the first column.
  */
 import type { Area } from "./curriculum/curriculum";
-import { isLessonCleared } from "./curriculum/curriculum";
+import { commandLabel, isLessonCleared } from "./curriculum/curriculum";
 import type { RandomSource } from "./ports";
 import type { Profile } from "./profile";
 import { nextInt } from "./generation/rng";
@@ -80,36 +85,37 @@ export const BANK: QuizItem[] = [
     category: "motion",
     command: "h l",
     before: "ab▮cd",
-    after: "abc▮d",
+    after: "a▮bcd",
     explanation: "h は左、l は右へ一文字。ホームポジションのまま動く。",
   },
   {
     category: "motion",
     command: "j k",
-    before: "aaa\n▮bbb\nccc",
-    after: "aaa\nbbb\n▮ccc",
+    before: "aaa\nb▮bb\nccc\nddd",
+    after: "aaa\nbbb\nc▮cc\nddd",
     explanation: "j は下、k は上の行へ。",
   },
   {
     category: "motion",
     command: "w",
-    before: "▮const count",
-    after: "const ▮count",
+    before: "▮total tax",
+    after: "total ▮tax",
     explanation: "w は次の単語の先頭へ一気に飛ぶ。",
   },
   {
     category: "motion",
     command: "b",
-    before: "const ▮count",
-    after: "▮const count",
+    before: "let total ▮count",
+    after: "let ▮total count",
     explanation: "b は前の単語の先頭へ戻る(w の逆)。",
   },
   {
     category: "motion",
     command: "e",
-    before: "▮const count",
-    after: "cons▮t count",
-    explanation: "e は今いる単語の末尾へ飛ぶ。",
+    before: "le▮t error = 1",
+    after: "let erro▮r = 1",
+    explanation:
+      "e は単語の末尾へ飛ぶ。すでに末尾にいるときは次の単語の末尾へ。",
   },
   {
     category: "motion",
@@ -121,9 +127,9 @@ export const BANK: QuizItem[] = [
   {
     category: "motion",
     command: "f t",
-    before: "▮foo.bar",
-    after: "foo▮.bar",
-    explanation: "f. で次の . へジャンプ。f は指定した文字まで一撃。",
+    before: "▮foo_bar baz",
+    after: "foo▮_bar baz",
+    explanation: "f_ で次の _ へジャンプ。f は指定した文字まで一撃。",
   },
   {
     category: "motion",
@@ -142,9 +148,10 @@ export const BANK: QuizItem[] = [
   {
     category: "edit",
     command: "dw de",
-    before: "▮foo bar baz",
-    after: "bar baz",
-    explanation: "dw は次の単語まで(後ろの空白ごと)削除。d + 移動。",
+    before: "user▮Name = 1",
+    after: "user = 1",
+    explanation:
+      "de は単語の末尾まで削除。dw なら次の単語の先頭まで(空白ごと)。d + 移動。",
   },
   {
     category: "edit",
@@ -156,9 +163,9 @@ export const BANK: QuizItem[] = [
   {
     category: "edit",
     command: "diw daw",
-    before: "sum = ▮old + 1",
-    after: "sum =  + 1",
-    explanation: "diw は単語だけを消す(前後の空白は残る)。daw は空白ごと。",
+    before: "sum = o▮ld + 1",
+    after: "sum = + 1",
+    explanation: "daw は空白ごと単語を消す。diw は単語だけ(前後の空白は残る)。",
   },
   {
     category: "edit",
@@ -182,11 +189,6 @@ export const BANK: QuizItem[] = [
     explanation: "yy で一行コピー、p で下に貼り付け。",
   },
 ];
-
-/** The command shown on the map/quiz: the part before " — " in the title. */
-export function commandLabel(title: string): string {
-  return title.split(" — ")[0] ?? title;
-}
 
 /** Command labels whose lesson the player has cleared (test what they know). */
 function clearedLabels(profile: Profile, areas: Area[]): Set<string> {

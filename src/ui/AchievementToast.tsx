@@ -20,7 +20,10 @@ export function AchievementToast() {
   }, [unlocked, dismiss]);
 
   return (
-    <div className="pointer-events-none fixed bottom-6 right-6 z-20 flex flex-col gap-3">
+    <div
+      role="status"
+      className="pointer-events-none fixed bottom-6 right-6 z-20 flex flex-col gap-3"
+    >
       <AnimatePresence>
         {unlocked.map((def) => (
           <motion.div

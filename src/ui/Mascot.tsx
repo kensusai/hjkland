@@ -3,9 +3,9 @@
  * (design/mockups/mascot-candidates.html 案C) — and its speech bubble. A
  * cheerful guide who shows players around; lines are picked by the caller
  * (home greeting, clear celebration). Replaced the pixel-art モーション君
- * (owner feedback: マイクラぽい絵はやめる); the mood API is unchanged.
+ * (owner feedback: マイクラぽい絵はやめる).
  */
-export type MascotMood = "normal" | "hype" | "stern";
+type MascotMood = "normal" | "hype";
 
 export function MascotSprite({
   mood = "normal",
@@ -100,34 +100,17 @@ export function MascotSprite({
         </>
       ) : (
         <>
-          {mood === "stern" && (
-            <path
-              d="M34 38 L45 41 M66 38 L55 41"
-              stroke="#2b3a4a"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-            />
-          )}
           <circle cx="40" cy="46" r="4.5" fill="#2b3a4a" />
           <circle cx="61" cy="46" r="4.5" fill="#2b3a4a" />
           <circle cx="41.4" cy="44.6" r="1.4" fill="#fff" />
           <circle cx="62.4" cy="44.6" r="1.4" fill="#fff" />
-          {mood === "stern" ? (
-            <path
-              d="M46 58 L54 58"
-              stroke="#2b3a4a"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-            />
-          ) : (
-            <path
-              d="M47 58 Q50 61 53 58"
-              stroke="#2b3a4a"
-              strokeWidth="2.6"
-              fill="none"
-              strokeLinecap="round"
-            />
-          )}
+          <path
+            d="M47 58 Q50 61 53 58"
+            stroke="#2b3a4a"
+            strokeWidth="2.6"
+            fill="none"
+            strokeLinecap="round"
+          />
         </>
       )}
     </svg>
@@ -155,7 +138,7 @@ export function GuideHintPanel({ hint }: { hint?: string | undefined }) {
       </div>
       <p className="text-xl leading-relaxed text-cream-dim">
         {hint ??
-          "バッファを GOAL と同じ形にすればパーフェクトライド! 迷ったら移動して x から始めよう。"}
+          "ゴールと同じ形にすればクリア。お手本以内ならパーフェクトライド! 迷ったら移動して x から始めよう。"}
       </p>
     </div>
   );

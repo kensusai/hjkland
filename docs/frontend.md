@@ -4,24 +4,32 @@
 
 ## 画面設計(デザインソースとの対応)
 
-| 画面   | デザインソース(正)                             | 実装                        |
-| ------ | ---------------------------------------------- | --------------------------- |
-| 演習   | `design/mockups/rebrand-hjkland-practice.html` | `src/ui/PracticeScreen.tsx` |
-| ホーム | `design/mockups/rebrand-hjkland.html`          | M6 で実装                   |
+| 画面   | デザインソース(正)                             | 実装                                                                               |
+| ------ | ---------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 演習   | `design/mockups/rebrand-hjkland-practice.html` | `src/ui/PracticePlayer.tsx`(レッスン / デイリー / ドリルの各 `*Screen.tsx` が使う) |
+| ホーム | `design/mockups/rebrand-hjkland.html`          | `src/ui/HomeScreen.tsx`                                                            |
+| クイズ | (モックなし。スマホ向けの縦長レイアウト)       | `src/ui/QuizScreen.tsx`                                                            |
 
 - デザイントークンは `src/ui/index.css` の `@theme`(Tailwind v4)に定義。**モック HTML の `:root` と同期を保つ**(色・フォントを変えるときは両方更新)。
 - Figma を使う場合の手順は `design/mockups/README.md`。
-- **プレイテスト反映(2026-07-11 第1回)**: ①お題タイトルをヘッダーからエディタ上部のクエストバナーへ(大型化)+「TARGET と一致させれば一本」の指示を明示 ②デイリー/ドリルにも師範のひとこと(生成テンプレートの hint)を常時表示 ③ホームに夜空シーン(星・月・山・地面)を実装 ④演出追加: キーカウンタのポップ、クリア時のゴールドフラッシュ、8bit 効果音(WebAudio 合成・🔊/🔇トグルは localStorage) ⑤ステージ1を全レッスン3〜4問に増量。
-- **モックとの既知の差分(M5 時点)**: ①師範キャラ(スプライト・台詞・「師範に聞く」ヒント)未実装 → M6 以降 ②結果モーダルに「この題をやり直す」を追加(実用上必要だった) ③ヘッダーに Lv./XP/🔥 の簡易表示(モックでは帯+ブロックゲージ)→ M6 の HUD 実装で置換。
+- **プレイテスト反映(2026-07-11 第1回。文言は現在の hjkland 版)**: ①お題タイトルをヘッダーからエディタ上部のバナーへ(大型化)+「ゴールと同じ形にすればクリア。お手本以内ならパーフェクトライド!」の指示を明示 ②デイリー/ドリルにも案内係ヤンクのひとこと(生成テンプレートの hint)を表示(難易度「むずい」では非表示) ③ホームに空のシーンを実装 ④演出追加: キーカウンタのポップ、クリア時のゴールドフラッシュ、8bit 効果音(WebAudio 合成・🔊/🔇トグルは localStorage) ⑤ステージ1を全レッスン3〜4問に増量。
+- **モックとの既知の差分**: 結果モーダルに「もう一回乗る」を追加(実用上必要だった)。
 
 ## 画面遷移図
 
 ```mermaid
 flowchart LR
-    Boot[起動: プロファイル読込] --> Practice[演習(サンプルドリル)]
-    Practice -->|クリア/にげる| Result[結果モーダル]
-    Result -->|次のお題| Practice
-    Boot -.->|M6| Home[ホーム] -.-> Practice
+    Boot[起動: プロファイル読込] --> Home[ホーム]
+    Boot -->|読込失敗| BootError[起動エラー: 再読み込み / インポート / クラウド復元]
+    Boot -->|?mode=quiz| Quiz[クイズ]
+    Home --> Lesson[レッスン]
+    Home --> Daily[きょうのライド]
+    Home --> Drill[ドリル]
+    Lesson & Daily & Drill -->|クリア| Result[結果モーダル]
+    Result -->|次のライド / もう一回乗る| Lesson
+    Result -->|パークへ| Home
+    Lesson & Daily & Drill -->|← マップ(途中なら放棄として記録)| Home
+    Quiz --> Home
 ```
 
 ## 共通コンポーネント
@@ -31,9 +39,9 @@ flowchart LR
 
 ## state 管理方針
 
-- **永続状態(Profile)**: core の型のまま `App` が保持し、変更は core の適用関数(`applyPracticeAttempt` 等)→ `ProgressStore` 保存 → `onProfileChange` の一方向。
+- **永続状態(Profile)**: core の型のままアプリのストア(zustand)が保持し、変更は core の適用関数(`applyPracticeAttempt` 等)→ `setProfile`(実績判定 → 保存 → 自動バックアップ予約)の一方向。
 - **画面状態**: 各画面の `useState`。判別可能ユニオンでモデル化(例: `BootState = loading | ready | error`)。boolean の組み合わせ禁止。
-- **zustand**: M6 で導入済み(`src/ui/store.ts` + `storeContext.tsx`)。Profile とルーティング(home/lesson)を全画面で共有。ロジックは持たず、core の適用関数の結果を保持して保存するだけ。
+- **zustand**: M6 で導入済み(`src/ui/store.ts` + `storeContext.tsx`)。Profile とルーティング(home / lesson / daily / drill / quiz)を全画面で共有。ロジックは持たず、core の適用関数の結果を保持して保存するだけ。
 - **サーバー状態**: 存在しない(ADR-0001)。TanStack Query 等は不要。
 
 ## ディレクトリ構成
@@ -46,12 +54,15 @@ flowchart LR
 - Tailwind ユーティリティ + `@layer components` の共通クラス。インラインの複雑な style 属性は動的値(ゲージ幅等)のみに限定。
 - **ロジックを書かない**: 評価判定・ゲージの閾値・XP 計算はすべて core の関数を呼ぶ。UI 側で式を再実装しない(レビュー観点)。
 - vim ライブラリは `VimEngine` ポート経由のみ(ADR-0003)。CodeMirror の API・CSS クラスへの依存は `index.css` の `.editor-host` 配下と `src/vim/` に閉じる。
-- 文言のトーンは案C準拠(師範=絶叫系、システム文言=簡潔)。判定語: 金=一本!!/銀=技あり!/銅=有効。
+- 文言のトーンは遊園地モチーフ(案内係ヤンク=元気、システム文言=簡潔)。評価は言葉だけで見せる: パーフェクトライド!! / ナイスライド! / 完走(コード上の名前は gold / silver / bronze のまま)。飾りの英語ラベルは使わずカタカナにする(ゴール、インプット、リワード)。
+- 説明文は `text-lg` 以上。`text-base` はこのプロジェクトでは色に解決されるので使わない(`index.css` の注記)。
+- 読み込んでから表示する画面は、読み込み失敗を状態に持ち(`{ status: "error" }`)、必ず「パークへ」で戻れるようにする(`src/ui/ScreenStatus.tsx`)。出口の無い画面を作らない。
 
 ## フォーム設計 / エラーメッセージ
 
 - フォームは当面エクスポート/インポート(M8)のみ。バリデーションは storage 境界(zod)が行い、UI は結果を表示する。
 - エラー文言は「何が起きたか+次に取れる行動」をセットで(例: 読み込み失敗 → インポートでの復旧を案内)。
+- 保存の失敗は黙って捨てない: 画面は書き込みを待たずに進む(`void store.xxx()`)ため、アプリのストア(`src/ui/store.ts`)が書き込みの失敗を捕まえて `saveFailure` に保持し、全画面の上部に「保存できませんでした。再読み込みしてください」を出す(`src/ui/Notices.tsx`)。画面側で個別に catch しない。
 
 ## ローディング表示
 

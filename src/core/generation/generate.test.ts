@@ -134,3 +134,26 @@ describe("generateDrill (R6, R19, P6)", () => {
     expect(a).toEqual(b);
   });
 });
+
+describe("canGenerate (R6)", () => {
+  it("is true once some template's commands are all unlocked", () => {
+    expect(canGenerate(unlockedAll)).toBe(true);
+    // x alone unlocks nothing: every template needs a motion as well
+    expect(canGenerate(new Set([commandId("x")]))).toBe(false);
+  });
+});
+
+describe("duplicate-line drills stay honest", () => {
+  it("never leaves a second repeated line that deleting cannot clear", () => {
+    const unlocked = new Set<CommandId>(["j", "dd"].map(commandId));
+    for (let seed = 0; seed < 300; seed++) {
+      for (const exercise of generateDrill({ seed: String(seed), unlocked })) {
+        const target = exercise.targetBuffer.split("\n");
+        expect(
+          target.some((line, i) => i > 0 && line === target[i - 1]),
+          `seed ${seed}: ${JSON.stringify(exercise.targetBuffer)}`,
+        ).toBe(false);
+      }
+    }
+  });
+});

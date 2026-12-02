@@ -6,9 +6,10 @@
  * that table in sync when adding cases here.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { Vim } from "@replit/codemirror-vim";
 import { installCodeMirrorDomStubs } from "./cmDomStubs";
 import {
-  createVimEngine,
+  createCodeMirrorVimEngine,
   type CodeMirrorVimEngine,
 } from "./codeMirrorVimEngine";
 
@@ -21,7 +22,7 @@ const keys = (sequence: string[]) => {
 };
 
 beforeEach(() => {
-  engine = createVimEngine(document.body);
+  engine = createCodeMirrorVimEngine(document.body);
 });
 
 afterEach(() => {
@@ -66,6 +67,70 @@ describe("engine port basics", () => {
     for (const k of ["NumLock", "ScrollLock", "Process", "Dead"]) domKey(k);
     domKey("x");
     expect(seen).toEqual(["x"]);
+  });
+
+  it("does not count IME / input-source keys or composing keydowns (R2)", () => {
+    engine.reset("hello");
+    const seen: string[] = [];
+    engine.onKeystroke((k) => seen.push(k));
+    // 英数 / かな on a JIS keyboard, AltGr on European layouts: pressed to
+    // get BACK to typing vim commands — billing them punishes the layout.
+    for (const k of [
+      "Eisu",
+      "KanaMode",
+      "Hankaku",
+      "Zenkaku",
+      "HiraganaKatakana",
+      "Convert",
+      "NonConvert",
+      "AltGraph",
+      "Unidentified",
+    ]) {
+      domKey(k);
+    }
+    engine.view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "a",
+        isComposing: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    domKey("x");
+    expect(seen).toEqual(["x"]);
+  });
+
+  it("announces mode changes as they happen, including the reset to normal", () => {
+    engine.reset("abc");
+    const modes: string[] = [];
+    engine.onModeChange((mode) => modes.push(mode));
+    engine.sendKey("i");
+    engine.sendKey("<Esc>");
+    engine.sendKey("v");
+    engine.sendKey("<Esc>");
+    expect(modes).toEqual(["insert", "normal", "visual", "normal"]);
+    engine.sendKey("i");
+    engine.reset("next"); // a new exercise always starts in normal mode
+    expect(modes.at(-1)).toBe("normal");
+  });
+
+  it("does not stack another Y mapping on every reset", () => {
+    const unmapAllY = () => {
+      let removed = 0;
+      try {
+        while (removed < 50 && Vim.unmap("Y", "normal")) removed += 1;
+      } catch {
+        // some library versions throw once nothing is left to unmap
+      }
+      return removed;
+    };
+    // Start from a known state: exactly one Y mapping.
+    unmapAllY();
+    Vim.map("Y", "y$", "normal");
+    for (let i = 0; i < 5; i++) engine.reset("abc def");
+    const afterResets = unmapAllY();
+    Vim.map("Y", "y$", "normal"); // restore the engine-global default
+    expect(afterResets).toBe(1);
   });
 
   it("setEditable(false) freezes the buffer against every input path", () => {
@@ -270,7 +335,7 @@ describe("area 7: visual mode (v / V / <C-v>)", () => {
   // NOTE: j/k inside visual mode are display-line motions and cannot be
   // driven headlessly (same jsdom limit as s1-l3) — headless verification
   // uses logical motions (2G, G); the j-based play solutions are verified
-  // in a real browser (e2e/drive-content.mjs).
+  // in a real browser (e2e/content.spec.ts).
   it("v + motion selects charwise and d deletes the selection", () => {
     engine.reset("foo bar baz");
     keys(["v", "e", "d"]);
@@ -333,7 +398,7 @@ describe("area 5 candidates: efficiency ops (A I r R J ct/dt ~)", () => {
 
   it("r replaces one char in place", () => {
     // NOTE: R (overtype) works only via real key events — typeText inserts
-    // instead of overtyping. Verified in the browser by e2e/drive-content.mjs.
+    // instead of overtyping. Verified in the browser by e2e/content.spec.ts.
     engine.reset("cat");
     keys(["r", "b"]);
     expect(engine.currentBuffer()).toBe("bat");
@@ -390,5 +455,5 @@ describe("area 6 candidates: search (/ ? n N * # ; ,)", () => {
 
   // NOTE: / and ? open the search dialog, which sendKey cannot drive — the
   // typed pattern would execute as normal-mode commands. Search lessons are
-  // verified with real key events in e2e/drive-content.mjs.
+  // verified with real key events in e2e/content.spec.ts.
 });

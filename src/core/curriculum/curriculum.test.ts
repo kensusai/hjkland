@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { commandId, lessonId } from "../ids";
 import { initialProfile, type Profile } from "../profile";
-import { areaLessonStatuses, unlockedCommands } from "./curriculum";
+import {
+  areaLessonStatuses,
+  nextRecommendedLesson,
+  unlockedCommands,
+} from "./curriculum";
 import { markLessonCleared } from "./markLessonCleared";
 import { areas } from "./areas";
 
@@ -88,4 +92,42 @@ describe("markLessonCleared (R5 unlock, R16 XP-once)", () => {
       again.profile.lessonClears[lessonId("s1-l1-x")]?.clearedAt.toISOString(),
     ).toBe(new Date("2026-07-11T20:00:00").toISOString()); // unchanged
   });
+});
+
+describe("nextRecommendedLesson (R7)", () => {
+  it("is the first lesson for a new player", () => {
+    expect(nextRecommendedLesson(initialProfile, areas)).toMatchObject({
+      areaIndex: 0,
+      lessonIndex: 0,
+    });
+  });
+
+  it("is the lesson areaLessonStatuses marks current", () => {
+    const profile = clearLessons("s1-l1-x", "s1-l2-hl");
+    const next = nextRecommendedLesson(profile, areas)!;
+    expect(
+      areaLessonStatuses(profile, areas, next.areaIndex)[next.lessonIndex],
+    ).toBe("current");
+    expect(next.lesson.id).toBe(areas[0]!.lessons[2]!.id);
+  });
+
+  it("is null once every lesson is cleared", () => {
+    const all = clearLessons(
+      ...areas.flatMap((a) => a.lessons.map((l) => l.id as string)),
+    );
+    expect(nextRecommendedLesson(all, areas)).toBeNull();
+  });
+});
+
+// R19: weakness analysis keys on practicedCommands. A command a lesson
+// teaches but never tags can never be detected as weak from authored play.
+it("every command a lesson unlocks is tagged on one of its own exercises", () => {
+  for (const lesson of areas.flatMap((a) => a.lessons)) {
+    const tagged = new Set(
+      lesson.exercises.flatMap((e) => e.practicedCommands),
+    );
+    for (const command of lesson.unlocks) {
+      expect(tagged, `${lesson.id} never tags ${command}`).toContain(command);
+    }
+  }
 });

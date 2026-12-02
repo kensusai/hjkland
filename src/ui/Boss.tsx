@@ -1,5 +1,6 @@
 /**
- * The boss (a pixel oni) for boss-ride lessons: flinches on every keystroke
+ * The oni of the メインアトラクション (an area's finale lesson, `boss` in
+ * code for save/content stability): flinches on every keystroke
  * and shifts expression/taunts by medal zone (playtest request: ボスが
  * キー入力にリアクションしてほしい). Purely presentational — zones come from
  * core's medalThresholds, the same lines the gauge and the judgment use.
@@ -11,13 +12,7 @@ import type { Exercise } from "../core/practice/exercise";
 
 type BossMood = "idle" | "worried" | "smug" | "laughing";
 
-export function BossSprite({
-  mood,
-  size = 96,
-}: {
-  mood: BossMood;
-  size?: number;
-}) {
+function BossSprite({ mood, size = 96 }: { mood: BossMood; size?: number }) {
   // Eyes and mouth change with the fight's momentum.
   const eyes =
     mood === "worried" ? (
@@ -103,7 +98,7 @@ export function BossSprite({
   );
 }
 
-/** Side panel for boss lessons: sprite, gold-chance gauge and taunts. */
+/** Side panel for main-attraction lessons: sprite, gold-chance gauge, taunts. */
 export function BossPanel({
   exercise,
   keystrokes,
@@ -135,7 +130,7 @@ export function BossPanel({
   return (
     <div className="pixel-panel border-shu-dark p-4">
       <div className="mb-2 flex items-center justify-between font-mono text-xs font-black tracking-[0.2em] text-shu">
-        <span>👹 ボスライド — 絶叫マシン</span>
+        <span>🎢 メインアトラクション — 絶叫マシン</span>
         <span className="text-[0.625rem] text-cream-faint">
           エディット鬼コースター
         </span>
@@ -158,7 +153,7 @@ export function BossPanel({
         >
           <BossSprite mood={mood} size={84} />
         </motion.div>
-        <p className="text-sm font-bold text-cream">{taunt}</p>
+        <p className="text-lg font-bold text-cream">{taunt}</p>
       </div>
       <div className="mt-3">
         <div className="mb-1 flex justify-between font-mono text-[0.625rem] tracking-widest text-cream-faint">

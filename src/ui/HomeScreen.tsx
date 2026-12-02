@@ -8,17 +8,23 @@ import { weakCommands } from "../core/analytics/weakness";
 import { resolveDailyChallenge } from "../core/daily";
 import {
   areaLessonStatuses,
+  commandLabel,
+  nextRecommendedLesson,
+  unlockedCommands,
   type LessonStatus,
 } from "../core/curriculum/curriculum";
 import { areas } from "../core/curriculum/areas";
+import { canGenerate, DRILL_SIZE } from "../core/generation/generate";
 import type { CommandId } from "../core/ids";
 import { localDateOf } from "../core/localDate";
+import { streakAsOf } from "../core/progression/streak";
 import type { DailyChallengeRecord } from "../core/ports";
-import { levelProgress } from "../core/progression/xp";
+import { levelProgress, xpFor } from "../core/progression/xp";
 import { achievementDefs } from "../core/progression/achievements";
 import { DIFFICULTIES, configFor } from "../core/difficulty";
 import { beltForLevel } from "../core/progression/belt";
 import { BackupPanel } from "./BackupPanel";
+import { ImportButton } from "./ImportButton";
 import { MascotSprite, SpeechBubble } from "./Mascot";
 import { useAppStore } from "./storeContext";
 
@@ -30,6 +36,9 @@ export function HomeScreen() {
   const difficulty = useAppStore((s) => s.difficulty);
   const setDifficulty = useAppStore((s) => s.setDifficulty);
   const clock = useAppStore((s) => s.clock);
+  // What the streak is worth today, not what was stored at the last
+  // activity — skipped days since then may already have broken it (R10).
+  const streak = streakAsOf(profile.streak, localDateOf(clock.now()));
   const { level, intoLevel, neededForNext } = levelProgress(profile.xp);
   const belt = beltForLevel(level);
 
@@ -37,15 +46,23 @@ export function HomeScreen() {
   // path (docs/database.md パフォーマンス方針). Both render progressively.
   const [daily, setDaily] = useState<DailyChallengeRecord | null>(null);
   const [weak, setWeak] = useState<CommandId[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const today = localDateOf(clock.now());
-      const existing = await store.loadDailyChallenge(today);
-      const record = resolveDailyChallenge(existing, today, profile);
-      if (!cancelled) setDaily(record);
-      const attempts = await store.loadAttempts();
-      if (!cancelled) setWeak(weakCommands(attempts));
+      try {
+        const today = localDateOf(clock.now());
+        const existing = await store.loadDailyChallenge(today);
+        const record = resolveDailyChallenge(existing, today, profile);
+        if (!cancelled) setDaily(record);
+        const attempts = await store.loadAttempts();
+        if (!cancelled) setWeak(weakCommands(attempts));
+      } catch (error) {
+        // The map below stays usable; say why the daily/weak-spot parts are
+        // missing instead of letting them silently not appear.
+        console.error("[home] daily/attempt load failed:", error);
+        if (!cancelled) setLoadFailed(true);
+      }
     })();
     return () => {
       cancelled = true;
@@ -53,21 +70,10 @@ export function HomeScreen() {
     // Load once per visit; profile changes while on screen don't re-resolve.
   }, [clock, store]);
 
-  // The next playable lesson (first "current" across areas), for the CTA.
-  const next = (() => {
-    for (let areaIndex = 0; areaIndex < areas.length; areaIndex++) {
-      const statuses = areaLessonStatuses(profile, areas, areaIndex);
-      const lessonIndex = statuses.indexOf("current");
-      if (lessonIndex !== -1) {
-        return {
-          areaIndex,
-          lessonIndex,
-          lesson: areas[areaIndex]!.lessons[lessonIndex]!,
-        };
-      }
-    }
-    return null;
-  })();
+  // The recommended next lesson (R7), for the CTA.
+  const next = nextRecommendedLesson(profile, areas);
+  // Drills need at least one usable template (R6) — not "a daily exists".
+  const canDrill = canGenerate(unlockedCommands(profile, areas));
 
   return (
     <div className="mx-auto flex min-h-screen max-w-[1440px] flex-col">
@@ -113,6 +119,7 @@ export function HomeScreen() {
               <button
                 key={d}
                 type="button"
+                aria-pressed={d === difficulty}
                 onClick={() => setDifficulty(d)}
                 className={`px-2 py-0.5 text-xs font-black ${
                   d === difficulty
@@ -131,12 +138,12 @@ export function HomeScreen() {
                 連続来園
               </div>
               <span className="text-xl font-black text-gold">
-                {profile.streak.current}
+                {streak.current}
               </span>
               <span className="text-[0.6875rem]"> 日</span>
-              {profile.streak.freezes > 0 && (
+              {streak.freezes > 0 && (
                 <span className="ml-1 text-[0.6875rem] text-freeze">
-                  ❄×{profile.streak.freezes}
+                  ❄×{streak.freezes}
                 </span>
               )}
             </div>
@@ -145,7 +152,7 @@ export function HomeScreen() {
       </header>
 
       <main className="flex flex-col gap-6 px-12 py-6">
-        {/* Sensei board */}
+        {/* Guide board: ヤンク's greeting and the day's main call to action */}
         <section className="pixel-panel scene-sky relative flex items-end gap-6 overflow-hidden p-8 pb-10">
           <span
             aria-hidden="true"
@@ -183,9 +190,9 @@ export function HomeScreen() {
           </div>
           <div className="relative flex-1">
             <SpeechBubble>
-              {profile.streak.current > 0 ? (
+              {streak.current > 0 ? (
                 <>
-                  {profile.streak.current}日連続来園、いい流れ!!{" "}
+                  {streak.current}日連続来園、いい流れ!!{" "}
                   <span className="text-shu-dark">今日はどれに乗る?</span>
                 </>
               ) : (
@@ -212,7 +219,9 @@ export function HomeScreen() {
                   <span
                     className={`border-2 border-ink bg-white/55 px-3 py-0.5 ${daily.xpGranted ? "text-matcha" : "text-gold"}`}
                   >
-                    {daily.xpGranted ? "本日クリア済 ✓" : "REWARD +15XP〜"}
+                    {daily.xpGranted
+                      ? "本日クリア済 ✓"
+                      : `リワード +${xpFor({ kind: "dailyFirstClear", medal: "bronze" })}XP〜`}
                   </span>
                 </div>
                 <div className="flex items-center gap-4">
@@ -230,7 +239,7 @@ export function HomeScreen() {
                         }
                         className="btn-chunky inline-flex items-center gap-3 border-b-8 border-shu-dark bg-shu px-11 py-4 text-xl font-black tracking-widest text-[#fff6ec]"
                       >
-                        次のレッスン: {next.lesson.title.split(" — ")[0]}
+                        次のレッスン: {commandLabel(next.lesson.title)}
                       </button>
                       <button
                         type="button"
@@ -267,7 +276,7 @@ export function HomeScreen() {
                           }
                           className="btn-chunky border-2 border-b-[6px] border-ink-bold bg-raised px-6 py-3 font-mono text-sm font-extrabold text-cream-dim"
                         >
-                          レッスンへ: {next.lesson.title.split(" — ")[0]}
+                          レッスンへ: {commandLabel(next.lesson.title)}
                         </button>
                       )}
                     </>
@@ -284,6 +293,8 @@ export function HomeScreen() {
                 </h1>
                 <button
                   type="button"
+                  // Focused on arrival so the Enter keycap below is true.
+                  autoFocus
                   onClick={() =>
                     navigate({
                       screen: "lesson",
@@ -307,11 +318,17 @@ export function HomeScreen() {
           </div>
         </section>
 
-        {/* WANTED: weak-command drill */}
-        {daily && (
+        {loadFailed && (
+          <p role="alert" className="pixel-panel p-4 text-lg text-shu-dark">
+            きょうのライドと弱点の記録を読み込めませんでした。再読み込みしても直らないときは、ページ下のインポートで復旧できます。
+          </p>
+        )}
+
+        {/* Weak-command drill */}
+        {canDrill && (
           <section className="pixel-panel flex items-center gap-6 p-6">
             <div className="font-mono text-sm font-black tracking-[0.15em]">
-              🎯 5連続ライド — 弱点ドリル
+              🎯 {DRILL_SIZE}連続ライド — 弱点ドリル
             </div>
             <div className="flex flex-1 flex-wrap gap-2">
               {weak.length > 0 ? (
@@ -320,7 +337,7 @@ export function HomeScreen() {
                     key={command}
                     className="border-2 border-shu-dark bg-[#ffe9e4] px-3 py-1 font-mono text-sm font-black text-shu-dark"
                   >
-                    👾 {command}
+                    {command}
                   </span>
                 ))
               ) : (
@@ -334,7 +351,7 @@ export function HomeScreen() {
               onClick={() => navigate({ screen: "drill" })}
               className="btn-chunky rounded-full border-2 border-b-[6px] border-matcha-dim bg-matcha px-8 py-3 font-black tracking-widest text-[#10321b]"
             >
-              まわりにいく(5問)
+              まわりにいく({DRILL_SIZE}問)
             </button>
           </section>
         )}
@@ -390,7 +407,7 @@ export function HomeScreen() {
                       {area.lessons.map((lesson, lessonIndex) => (
                         <LessonNode
                           key={lesson.id}
-                          label={nodeLabel(lesson.title)}
+                          label={commandLabel(lesson.title)}
                           isBoss={lesson.boss ?? false}
                           status={statuses[lessonIndex] ?? "upcoming"}
                           isLast={lessonIndex === area.lessons.length - 1}
@@ -467,15 +484,11 @@ export function HomeScreen() {
           >
             エクスポート
           </button>
-          <label className="btn-chunky cursor-pointer border-2 border-b-4 border-ink-bold bg-raised px-4 py-1.5 font-extrabold text-cream-dim">
-            インポート
-            <input
-              type="file"
-              accept="application/json"
-              className="hidden"
-              onChange={importProgress}
-            />
-          </label>
+          <ImportButton
+            store={store}
+            confirmMessage="現在の進捗をインポート内容で全置換します。よろしいですか?(現在のデータは事前にエクスポートしておくことを推奨)"
+            className="btn-chunky border-2 border-b-4 border-ink-bold bg-raised px-4 py-1.5 font-extrabold text-cream-dim"
+          />
         </footer>
       </main>
     </div>
@@ -504,30 +517,6 @@ export function HomeScreen() {
     URL.revokeObjectURL(url);
     setProfile({ ...profile, lastExportAt: clock.now() });
   }
-
-  async function importProgress(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (
-      !window.confirm(
-        "現在の進捗をインポート内容で全置換します。よろしいですか?(現在のデータは事前にエクスポートしておくことを推奨)",
-      )
-    ) {
-      event.target.value = "";
-      return;
-    }
-    try {
-      await store.importJson(await file.text());
-      window.location.reload(); // reboot on the imported profile
-    } catch (error) {
-      window.alert(
-        `インポートに失敗しました(データは変更されていません): ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-      event.target.value = "";
-    }
-  }
 }
 
 function LessonNode({
@@ -545,6 +534,12 @@ function LessonNode({
 }) {
   const base =
     "flex h-11 w-11 flex-none items-center justify-center font-mono text-sm font-black border-3 shadow-[3px_3px_0_rgb(43_58_74/0.35)]";
+  const statusLabel =
+    status === "cleared"
+      ? "クリア済み"
+      : status === "current"
+        ? "おすすめの次"
+        : "未クリア(いつでも挑戦できる)";
   const style =
     status === "cleared"
       ? "border-matcha bg-matcha-dim text-matcha"
@@ -557,14 +552,14 @@ function LessonNode({
         <button
           type="button"
           onClick={onClick}
-          title={`${label} — ${status === "cleared" ? "クリア済み" : status === "current" ? "おすすめの次" : "未クリア(いつでも挑戦できる)"}`}
-          aria-label={`${label} (${status})`}
+          title={`${label} — ${statusLabel}`}
+          aria-label={`${label} — ${statusLabel}`}
           className={`${base} ${style} cursor-pointer ${status === "upcoming" ? "hover:border-cream-faint hover:text-cream" : ""}`}
         >
           {status === "cleared"
             ? "✓"
             : isBoss
-              ? "👹"
+              ? "🎢"
               : status === "current"
                 ? "▶"
                 : "?"}
@@ -592,9 +587,4 @@ function LessonNode({
       )}
     </>
   );
-}
-
-/** Short node label: strip the "cmd — description" title down to the command. */
-function nodeLabel(title: string): string {
-  return title.split(" — ")[0] ?? title;
 }

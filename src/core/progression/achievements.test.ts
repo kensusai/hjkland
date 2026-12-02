@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { achievementId, exerciseId, lessonId } from "../ids";
 import { initialProfile, type Profile } from "../profile";
-import { evaluateAchievements } from "./achievements";
+import { areas } from "../curriculum/areas";
+import { achievementDefs, evaluateAchievements } from "./achievements";
+import { beltForLevel } from "./belt";
+import { requiredXpForLevel } from "./xp";
 
 const now = new Date("2026-07-11T20:00:00");
 
@@ -47,5 +50,67 @@ describe("evaluateAchievements (R18)", () => {
     expect(ids).toContain(achievementId("streak-7"));
     expect(ids).toContain(achievementId("daily-debut"));
     expect(ids).not.toContain(achievementId("streak-30"));
+  });
+});
+
+describe("each achievement's own condition", () => {
+  const unlockedBy = (profile: Profile) =>
+    evaluateAchievements(profile, now).newlyUnlocked.map((d) => d.id);
+  const golds = (n: number): Profile["exerciseBests"] =>
+    Object.fromEntries(
+      Array.from({ length: n }, (_, i) => [
+        exerciseId(`ex-${i}`),
+        { medal: "gold" as const, keystrokes: 3 },
+      ]),
+    );
+
+  it("golds-10 needs ten perfect rides", () => {
+    const id = achievementId("golds-10");
+    expect(
+      unlockedBy({ ...initialProfile, exerciseBests: golds(9) }),
+    ).not.toContain(id);
+    expect(
+      unlockedBy({ ...initialProfile, exerciseBests: golds(10) }),
+    ).toContain(id);
+  });
+
+  it("streak-30 looks at the longest streak, not the current one", () => {
+    const streak = {
+      current: 1,
+      longest: 30,
+      lastActiveDate: null,
+      freezes: 0,
+    };
+    expect(unlockedBy({ ...initialProfile, streak })).toContain(
+      achievementId("streak-30"),
+    );
+  });
+
+  it("stage1-master needs every lesson of the first area", () => {
+    const id = achievementId("stage1-master");
+    const lessons = areas[0]!.lessons;
+    const clears = (n: number) =>
+      Object.fromEntries(
+        lessons.slice(0, n).map((l) => [l.id, { clearedAt: now }]),
+      );
+    expect(
+      unlockedBy({
+        ...initialProfile,
+        lessonClears: clears(lessons.length - 1),
+      }),
+    ).not.toContain(id);
+    expect(
+      unlockedBy({ ...initialProfile, lessonClears: clears(lessons.length) }),
+    ).toContain(id);
+  });
+
+  it("level-5 unlocks at the level whose passport is the monthly pass", () => {
+    const id = achievementId("level-5");
+    const def = achievementDefs.find((d) => d.id === id)!;
+    const xp = requiredXpForLevel(5);
+    expect(unlockedBy({ ...initialProfile, xp: xp - 1 })).not.toContain(id);
+    expect(unlockedBy({ ...initialProfile, xp })).toContain(id);
+    // The name promises the pass the player holds at that level (belt.ts).
+    expect(def.name).toBe(`${beltForLevel(5)}級`);
   });
 });

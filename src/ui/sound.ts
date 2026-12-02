@@ -135,6 +135,9 @@ const BGM_SCORE: [number, number, number, "bass" | "chord" | "lead"][] =
     return score;
   })();
 
+/** Seconds before a loop's start at which it gets scheduled. */
+const BGM_SCHEDULE_LEAD = 0.25;
+
 function scheduleBgmLoop(loopStart: number): void {
   if (!context || !bgmGain) return;
   for (const [beat, note, durBeats, voice] of BGM_SCORE) {
@@ -164,8 +167,14 @@ export function startBgm(): void {
   const pump = () => {
     scheduleBgmLoop(nextLoop);
     nextLoop += loopDur;
-    // Re-arm well before the scheduled audio runs out.
-    bgmTimer = setTimeout(pump, loopDur * 1000 - 250);
+    // Re-arm shortly before the audio scheduled so far runs out, measured on
+    // the audio clock. A fixed "loop length minus lead" timer fires earlier
+    // each round and piles up loops of pre-scheduled oscillators.
+    const untilNextLoop = nextLoop - context!.currentTime;
+    bgmTimer = setTimeout(
+      pump,
+      Math.max(0, untilNextLoop - BGM_SCHEDULE_LEAD) * 1000,
+    );
   };
   pump();
 }

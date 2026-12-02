@@ -4,7 +4,7 @@
  * (no 1440 desktop frame): full width, big tap targets. Finishing counts as
  * the day's learning activity so the streak can be kept from a phone.
  */
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { recordLearningActivity } from "../core/applyProgress";
 import { CURSOR, generateQuiz } from "../core/quiz";
 import { seededRandom } from "../core/generation/rng";
@@ -18,17 +18,14 @@ export function QuizScreen() {
   const clock = useAppStore((s) => s.clock);
   const navigate = useAppStore((s) => s.navigate);
 
-  // One quiz per screen mount; seed by the mount instant for variety. Refs
-  // read the latest profile/clock without making the quiz regenerate.
-  const profileRef = useRef(profile);
-  profileRef.current = profile;
-  const clockRef = useRef(clock);
-  clockRef.current = clock;
+  // One quiz per screen mount (the lazy initializer runs once); seeded by
+  // the mount instant for variety. generateQuiz tops up from uncleared
+  // lessons, so there is always something to ask.
   const [questions] = useState(() =>
     generateQuiz(
-      profileRef.current,
+      profile,
       areas,
-      seededRandom(`quiz-${clockRef.current.now().getTime()}`),
+      seededRandom(`quiz-${clock.now().getTime()}`),
       3,
     ),
   );
@@ -64,16 +61,6 @@ export function QuizScreen() {
     }
   };
 
-  if (questions.length === 0) {
-    return (
-      <Shell>
-        <p className="text-center text-cream-dim">
-          まずレッスンを1つクリアすると、クイズが出せるようになる。
-        </p>
-      </Shell>
-    );
-  }
-
   if (done) {
     return (
       <Shell>
@@ -84,10 +71,10 @@ export function QuizScreen() {
           <p className="mt-4 font-mono text-lg">
             {correctCount} / {questions.length} 正解
           </p>
-          <p className="mt-2 text-sm text-matcha-dim">
+          <p className="mt-2 text-lg text-matcha-dim">
             🔥 {profile.streak.current}日 — 今日のストリーク、キープ!
           </p>
-          <p className="mt-6 text-xs text-cream-faint">
+          <p className="mt-6 text-lg text-cream-dim">
             じっくり鍛えるなら、PC でフル演習をどうぞ。
           </p>
           <button
@@ -114,17 +101,17 @@ export function QuizScreen() {
         </span>
       </div>
 
-      <p className="mb-1 text-sm text-cream-dim">{question.prompt}</p>
+      <p className="mb-1 text-lg text-cream-dim">{question.prompt}</p>
       <p className="mb-3 flex items-center gap-1 font-mono text-[0.625rem] text-cream-faint">
         <span className="bg-gold px-1 text-ink">■</span> = カーソル位置
       </p>
       <div className="mb-2 rounded border-2 border-ink bg-editor p-3 font-mono text-sm text-editor-text">
         <div className="mb-1 text-[0.625rem] tracking-widest text-cream-faint">
-          BEFORE
+          ビフォー
         </div>
         <CursorText text={question.before} className="text-editor-text/70" />
         <div className="mb-1 mt-2 text-[0.625rem] tracking-widest text-cream-faint">
-          AFTER
+          アフター
         </div>
         <CursorText text={question.after} className="text-matcha" />
       </div>
@@ -164,7 +151,7 @@ export function QuizScreen() {
 
       {answered && (
         <div className="mt-4">
-          <p className="mb-3 border-l-2 border-matcha-dim pl-2 text-sm text-cream-dim">
+          <p className="mb-3 border-l-2 border-matcha-dim pl-2 text-lg text-cream-dim">
             💡 {question.explanation}
           </p>
           <button

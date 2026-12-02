@@ -83,7 +83,7 @@ export const achievementDefs: AchievementDef[] = [
   {
     id: achievementId("level-5"),
     icon: "🎟",
-    name: "シーズンパス級",
+    name: "マンスリーパス級",
     description: "レベル5に到達する",
     isSatisfied: (p) => levelFromXp(p.xp) >= 5,
   },

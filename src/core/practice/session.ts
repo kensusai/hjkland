@@ -58,14 +58,20 @@ export function startPracticeSession(options: {
     source,
     playedAt,
     result,
-    keystrokes,
+    keystrokes: result === "cleared" ? Math.max(1, keystrokes) : keystrokes,
     medal:
       result === "cleared"
-        ? judgeMedal(exercise.par, keystrokes, difficulty)
+        ? // A buffer can reach the target without a counted key (a mouse
+          // cut or drag inside the editor). Judge that as one keystroke: a
+          // zero count would throw after the session already ended, leaving
+          // the player on a finished exercise with no result.
+          judgeMedal(exercise.par, Math.max(1, keystrokes), difficulty)
         : null,
     practicedCommands: exercise.practicedCommands,
+    // Clamped: a clock that moved backwards mid-attempt (NTP, manual change)
+    // would yield a negative span, which storage rejects on every later load.
     durationMs: firstKeystrokeAt
-      ? playedAt.getTime() - firstKeystrokeAt.getTime()
+      ? Math.max(0, playedAt.getTime() - firstKeystrokeAt.getTime())
       : 0,
   });
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Content verification (PLAN M6): every area-1 exercise is solvable, and its
- * par equals the recorded solution length (domain.md P4). This replays the
+ * Content verification (PLAN M6): every authored exercise is solvable, and
+ * its par equals the recorded solution length (domain.md P4). This replays the
  * author's solution through the real vim engine and asserts:
  *   - the buffer reaches the target (solvable),
  *   - the solution uses exactly `par` keystrokes (par is achievable and tight),
@@ -10,11 +10,10 @@
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { installCodeMirrorDomStubs } from "./cmDomStubs";
-import { commandId } from "../core/ids";
 import { unlockedCommands } from "../core/curriculum/curriculum";
 import { areas } from "../core/curriculum/areas";
 import { initialProfile } from "../core/profile";
-import { createVimEngine } from "./codeMirrorVimEngine";
+import { createCodeMirrorVimEngine } from "./codeMirrorVimEngine";
 import { replaySolution } from "./replaySolution";
 
 beforeAll(installCodeMirrorDomStubs);
@@ -23,7 +22,7 @@ beforeAll(installCodeMirrorDomStubs);
  * overtypes only via real key events, / ? go through the search dialog, and
  * a Visual :s needs the dialog's automatic '<,'> range. Detected from the
  * solution tokens; ALL solutions are verified with real key events by
- * e2e/drive-content.mjs, which is the authoritative check. */
+ * e2e/content.spec.ts (part of `npm run e2e` and CI). */
 const needsRealBrowser = (solution: string[] | undefined): boolean =>
   !!solution?.some(
     (token) =>
@@ -36,7 +35,7 @@ describe("authored content is solvable with correct pars", () => {
     for (const exercise of lesson.exercises) {
       const run = needsRealBrowser(exercise.solution) ? it.skip : it;
       run(`${exercise.id}: ${exercise.title}`, () => {
-        const engine = createVimEngine(document.body);
+        const engine = createCodeMirrorVimEngine(document.body);
         try {
           engine.reset(exercise.initialBuffer);
           const solution = exercise.solution;
@@ -46,19 +45,31 @@ describe("authored content is solvable with correct pars", () => {
           ).toBeDefined();
           replaySolution(engine, solution!);
           expect(engine.currentBuffer()).toBe(exercise.targetBuffer);
-          // Par is the author's best keystroke count: an Ex-command token
-          // like ":%s/a/b/g" is typed as its characters plus Enter.
-          const parKeys = solution!.reduce(
-            (n, token) => n + (token.startsWith(":") ? token.length + 1 : 1),
-            0,
-          );
-          expect(parKeys).toBe(exercise.par);
         } finally {
           engine.destroy();
         }
       });
     }
   }
+});
+
+// Plain arithmetic, so it runs for EVERY exercise — including the ones whose
+// replay above needs a real browser.
+describe("par equals the recorded solution's keystroke count (P4)", () => {
+  it("holds for every authored exercise", () => {
+    for (const exercise of areas.flatMap((a) =>
+      a.lessons.flatMap((l) => l.exercises),
+    )) {
+      expect(exercise.solution, `no solution for ${exercise.id}`).toBeDefined();
+      // An Ex-command token like ":%s/a/b/g" is typed as its characters
+      // plus Enter; every other token is one key.
+      const keys = exercise.solution!.reduce(
+        (n, token) => n + (token.startsWith(":") ? token.length + 1 : 1),
+        0,
+      );
+      expect(keys, `par of ${exercise.id}`).toBe(exercise.par);
+    }
+  });
 });
 
 describe("authored areas respect the unlock constraint (R6)", () => {
@@ -77,7 +88,7 @@ describe("authored areas respect the unlock constraint (R6)", () => {
           // counts (e.g. "3") are keystrokes, not gated commands; skip pure digits.
           if (/^\d+$/.test(cmd)) continue;
           expect(
-            available.has(cmd) || cmd === commandId("x"),
+            available.has(cmd),
             `${exercise.id} practices ${cmd} before it is unlocked`,
           ).toBe(true);
         }

@@ -1,15 +1,18 @@
 /**
  * Root component: boots persistence, builds the app store, then routes between
- * the home and lesson screens. Boot state is a discriminated union
- * (docs/frontend.md) — no boolean soup.
+ * the five screens (home, lesson, daily, drill, quiz). Boot state is a
+ * discriminated union (docs/frontend.md) — no boolean soup.
  */
 import { useEffect, useState } from "react";
 import type { Clock, ProgressStore } from "../core/ports";
 import { initialProfile } from "../core/profile";
 import { isBackupConfigured, pullBackup } from "../backup/gistBackup";
-import { createAppStore, type AppStore } from "./store";
+import { ImportButton } from "./ImportButton";
+import { errorMessage, LoadingScreen } from "./ScreenStatus";
+import { createAppStore, type AppStore, type BackupSync } from "./store";
 import { StoreProvider, useAppStore } from "./storeContext";
 import { AchievementToast } from "./AchievementToast";
+import { BackupSuspendedNotice, SaveFailedNotice } from "./Notices";
 import { DailyScreen } from "./DailyScreen";
 import { DrillScreen } from "./DrillScreen";
 import { HomeScreen } from "./HomeScreen";
@@ -19,7 +22,9 @@ import { LessonScreen } from "./LessonScreen";
 type BootState =
   | { status: "loading" }
   | { status: "ready"; appStore: AppStore }
-  | { status: "error"; message: string };
+  // store is null when the database itself could not be opened: nothing can
+  // be imported into it then.
+  | { status: "error"; message: string; store: ProgressStore | null };
 
 export function App({
   openStore,
@@ -33,8 +38,9 @@ export function App({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      let store: ProgressStore | null = null;
       try {
-        const store = await openStore();
+        store = await openStore();
         let profile = await store.loadProfile();
         // Recovery: if local storage is empty (e.g. the browser purged
         // IndexedDB after inactivity) but a cloud backup is configured, pull
@@ -47,6 +53,7 @@ export function App({
           Object.keys(profile.lessonClears).length === 0 &&
           profile.xp === initialProfile.xp &&
           (await store.loadAttempts()).length === 0;
+        let backupSync: BackupSync = { status: "active" };
         if (looksEmpty && isBackupConfigured()) {
           try {
             const json = await pullBackup();
@@ -55,11 +62,14 @@ export function App({
               profile = await store.loadProfile();
             }
           } catch (error) {
+            // Boot blank, but never let that blank progress be auto-pushed
+            // over the snapshot we just failed to read.
             console.warn("[backup] restore failed:", error);
+            backupSync = { status: "suspended", reason: errorMessage(error) };
           }
         }
         if (cancelled) return;
-        const appStore = createAppStore(store, clock, profile);
+        const appStore = createAppStore(store, clock, profile, backupSync);
         // Deep link from the daily reminder: ?mode=quiz opens the phone quiz.
         const params = new URLSearchParams(window.location.search);
         if (params.get("mode") === "quiz") {
@@ -67,11 +77,9 @@ export function App({
         }
         setBoot({ status: "ready", appStore });
       } catch (error) {
-        if (!cancelled)
-          setBoot({
-            status: "error",
-            message: error instanceof Error ? error.message : String(error),
-          });
+        if (!cancelled) {
+          setBoot({ status: "error", message: errorMessage(error), store });
+        }
       }
     })();
     return () => {
@@ -81,30 +89,84 @@ export function App({
 
   switch (boot.status) {
     case "loading":
-      return (
-        <main className="flex min-h-screen items-center justify-center font-mono text-cream-faint">
-          ローディング<span className="blink">▮</span>
-        </main>
-      );
+      return <LoadingScreen />;
     case "error":
-      return (
-        <main className="flex min-h-screen flex-col items-center justify-center gap-3 font-mono">
-          <p className="text-shu">進捗データの読み込みに失敗しました。</p>
-          <p className="max-w-xl text-xs text-cream-faint">{boot.message}</p>
-          <p className="text-xs text-cream-dim">
-            ブラウザを再読み込みしても直らない場合は、エクスポート済みの JSON
-            からのインポートで復旧できます(M8 で追加予定)。
-          </p>
-        </main>
-      );
+      return <BootErrorScreen message={boot.message} store={boot.store} />;
     case "ready":
       return (
         <StoreProvider store={boot.appStore}>
+          <SaveFailedNotice />
+          <BackupSuspendedNotice />
           <Router />
           <AchievementToast />
         </StoreProvider>
       );
   }
+}
+
+/**
+ * Boot failed: the stored progress could not be read. The recovery actions
+ * live here because no other screen is reachable from this state.
+ */
+function BootErrorScreen({
+  message,
+  store,
+}: {
+  message: string;
+  store: ProgressStore | null;
+}) {
+  const [status, setStatus] = useState<string | null>(null);
+  const restoreFromCloud = async (target: ProgressStore) => {
+    setStatus("クラウドから復元しています…");
+    try {
+      const json = await pullBackup();
+      if (!json) {
+        setStatus("クラウドにバックアップがありません。");
+        return;
+      }
+      await target.importJson(json);
+      window.location.reload();
+    } catch (error) {
+      setStatus(`復元に失敗しました: ${errorMessage(error)}`);
+    }
+  };
+  const buttonClass =
+    "btn-chunky border-2 border-b-4 border-ink-bold bg-raised px-5 py-2 font-extrabold text-cream";
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
+      <p className="text-xl font-black text-shu-dark">
+        進捗データの読み込みに失敗しました。
+      </p>
+      <p className="max-w-xl font-mono text-xs text-cream-faint">{message}</p>
+      <p className="max-w-xl text-lg text-cream-dim">
+        再読み込みしても直らないときは、バックアップから復旧できます(いまの保存データは置き換わります)。
+      </p>
+      <div className="flex flex-wrap justify-center gap-3">
+        <button
+          type="button"
+          className={buttonClass}
+          onClick={() => window.location.reload()}
+        >
+          再読み込み
+        </button>
+        {store && <ImportButton store={store} className={buttonClass} />}
+        {store && isBackupConfigured() && (
+          <button
+            type="button"
+            className={buttonClass}
+            onClick={() => void restoreFromCloud(store)}
+          >
+            クラウドから復元
+          </button>
+        )}
+      </div>
+      {status && (
+        <p role="status" className="text-lg text-cream-dim">
+          {status}
+        </p>
+      )}
+    </main>
+  );
 }
 
 function Router() {

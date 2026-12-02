@@ -16,9 +16,8 @@ function usableTemplates(unlocked: Set<CommandId>): ExerciseTemplate[] {
   return templates.filter((t) => t.requires.every((c) => unlocked.has(c)));
 }
 
-/** Can anything be generated for this unlock state? Not wired into a screen
- * yet: intended for graying out the drill/daily entry before first unlocks
- * (tests pin the R6 behavior). */
+/** Can anything be generated for this unlock state (R6)? The home screen
+ * uses it to decide whether the daily/drill entries can be offered. */
 export function canGenerate(unlocked: Set<CommandId>): boolean {
   return usableTemplates(unlocked).length > 0;
 }
@@ -84,6 +83,9 @@ export function generateDailyChallenge(
  * The seed makes a session reproducible for debugging; pass e.g. a timestamp
  * string for variety. Returns [] when nothing is unlocked yet.
  */
+/** P6: exercises in one drill session. */
+export const DRILL_SIZE = 5;
+
 export function generateDrill(options: {
   seed: string;
   unlocked: Set<CommandId>;
@@ -94,7 +96,7 @@ export function generateDrill(options: {
   if (usable.length === 0) return [];
   const rng = seededRandom(`drill-${options.seed}`);
   const weak = new Set(options.weakCommands ?? []);
-  const count = options.count ?? 5;
+  const count = options.count ?? DRILL_SIZE;
 
   // Deal templates like a deck: each round is a weighted shuffle of every
   // usable template, so a session covers as many DIFFERENT drill types as

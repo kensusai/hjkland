@@ -11,7 +11,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { installCodeMirrorDomStubs } from "./cmDomStubs";
 import { seededRandom } from "../core/generation/rng";
 import { templates } from "../core/generation/templates";
-import { createVimEngine } from "./codeMirrorVimEngine";
+import { createCodeMirrorVimEngine } from "./codeMirrorVimEngine";
 import { replaySolution } from "./replaySolution";
 
 beforeAll(installCodeMirrorDomStubs);
@@ -26,8 +26,8 @@ const SEEDS_PER_TEMPLATE = 25;
  * every solution's j-run starts at column 0). The invariant test below pins
  * that premise; if templates ever emit indented lines, switch these replays
  * to the "{col}|" anchoring debug-sweep already uses. Par still asserts
- * against the original j-based length; j itself is browser-verified
- * (e2e/drive-m6.mjs).
+ * against the original j-based length; the j-based play solutions are
+ * replayed with real keys in e2e/content.spec.ts.
  */
 function replayable(solution: string[]): string[] {
   let jRun = 0;
@@ -52,7 +52,7 @@ it("generated lines never start with whitespace (j ≡ nG premise)", () => {
 describe("every template's generated exercise is solvable at par", () => {
   for (const template of templates) {
     it(`${template.id} (${SEEDS_PER_TEMPLATE} seeds)`, () => {
-      const engine = createVimEngine(document.body);
+      const engine = createCodeMirrorVimEngine(document.body);
       try {
         for (let s = 0; s < SEEDS_PER_TEMPLATE; s++) {
           const rng = seededRandom(`${template.id}-${s}`);

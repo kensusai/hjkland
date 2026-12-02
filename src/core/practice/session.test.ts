@@ -171,4 +171,33 @@ describe("startPracticeSession", () => {
     expect(calls).toBe(0);
     expect(session.state()).toBe("cleared");
   });
+  it("never records a negative duration when the clock moves backwards", () => {
+    // 1st now(): first keystroke, 2nd now(): the end — 4 s EARLIER (NTP
+    // correction, manual clock change). A negative durationMs is rejected by
+    // the storage schema on every later load, which locks the drill screen.
+    const rewound = () =>
+      fakeClock("2026-07-11T12:00:10", "2026-07-11T12:00:06");
+
+    const clearing = new FakeVimEngine();
+    let cleared: Attempt | undefined;
+    start(clearing, rewound()).onCleared((a) => (cleared = a));
+    clearing.press("c");
+    clearing.edit("bar");
+    expect(cleared?.durationMs).toBe(0);
+
+    const abandoning = new FakeVimEngine();
+    const session = start(abandoning, rewound());
+    abandoning.press("c");
+    expect(session.abandon().durationMs).toBe(0);
+  });
+  it("still finishes when the buffer reaches the target without a counted key", () => {
+    // e.g. a mouse cut inside the editor: no keydown, but the buffer changes.
+    const engine = new FakeVimEngine();
+    const session = start(engine);
+    let attempt: Attempt | undefined;
+    session.onCleared((a) => (attempt = a));
+    engine.edit("bar");
+    expect(session.state()).toBe("cleared");
+    expect(attempt).toMatchObject({ result: "cleared", keystrokes: 1 });
+  });
 });

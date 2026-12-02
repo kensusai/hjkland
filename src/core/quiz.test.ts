@@ -3,7 +3,8 @@ import { areas } from "./curriculum/areas";
 import { seededRandom } from "./generation/rng";
 import { lessonId } from "./ids";
 import { initialProfile, type Profile } from "./profile";
-import { BANK, commandLabel, generateQuiz } from "./quiz";
+import { commandLabel } from "./curriculum/curriculum";
+import { BANK, generateQuiz } from "./quiz";
 
 const cleared = (...ids: string[]): Profile => ({
   ...initialProfile,

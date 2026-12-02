@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Attempt } from "../core/practice/attempt";
+import { betterMedal } from "../core/practice/best";
 import type { Exercise, ExerciseSource } from "../core/practice/exercise";
 import { medalThresholds, type Medal } from "../core/practice/medal";
 import {
@@ -36,11 +37,11 @@ import {
 import { useAppStore } from "./storeContext";
 import {
   createVimEngine,
-  type CodeMirrorVimEngine,
+  type MountedVimEngine,
 } from "../vim/codeMirrorVimEngine";
 
 /** 評価はアイコンを使わず言葉だけで見せる(疾走感優先、domain.md)。 */
-export const RESULT_WORD: Record<Medal, string> = {
+const RESULT_WORD: Record<Medal, string> = {
   gold: "パーフェクトライド!!",
   silver: "ナイスライド!",
   bronze: "完走",
@@ -51,6 +52,13 @@ export const RESULT_SHORT: Record<Medal, string> = {
   silver: "ナイス",
   bronze: "完走",
 };
+
+/**
+ * Best result so far for each exercise of the session (null = not cleared
+ * yet), by index. The single source for "which ride went how": a retry that
+ * does worse never lowers it, same as the stored best (R4).
+ */
+export type ExerciseResults = (Medal | null)[];
 
 export interface FinishedInfo {
   attempt: Attempt;
@@ -71,9 +79,9 @@ export function PracticePlayer({
   source: ExerciseSource;
   /** Extra content in the header's left side (back button, titles). */
   headerLeft?: ReactNode;
-  /** Extra side panel above TARGET (e.g. the lesson brief). A function form
-   * receives the live context, e.g. for per-exercise hints or a reacting
-   * boss (keystrokes updates on every key). */
+  /** Extra side panel above ゴール (e.g. the lesson brief). A function form
+   * receives the live context, e.g. for per-exercise hints or a panel that
+   * reacts to every key (keystrokes updates on each one). */
   sidePanel?:
     | ReactNode
     | ((context: {
@@ -81,6 +89,7 @@ export function PracticePlayer({
         keystrokes: number;
         showHints: boolean;
         difficulty: Difficulty;
+        results: ExerciseResults;
       }) => ReactNode);
   /** Called once per CLEARED attempt. Abandoned retries are appended to the
    * store internally and never reach this callback. */
@@ -93,6 +102,7 @@ export function PracticePlayer({
   renderResult: (
     info: FinishedInfo,
     controls: { retry: () => void; advance: () => void },
+    results: ExerciseResults,
   ) => ReactNode;
 }) {
   const clock = useAppStore((s) => s.clock);
@@ -101,7 +111,7 @@ export function PracticePlayer({
   const aids = configFor(difficulty);
 
   const hostRef = useRef<HTMLDivElement>(null);
-  const engineRef = useRef<CodeMirrorVimEngine | null>(null);
+  const engineRef = useRef<MountedVimEngine | null>(null);
   const sessionRef = useRef<PracticeSession | null>(null);
 
   const [exerciseIndex, setExerciseIndex] = useState(0);
@@ -109,7 +119,7 @@ export function PracticePlayer({
   const [recentKeys, setRecentKeys] = useState<string[]>([]);
   const [mode, setMode] = useState<VimMode>("normal");
   const [finished, setFinished] = useState<FinishedInfo | null>(null);
-  const [results, setResults] = useState<(Medal | null)[]>(() =>
+  const [results, setResults] = useState<ExerciseResults>(() =>
     exercises.map(() => null),
   );
 
@@ -120,6 +130,9 @@ export function PracticePlayer({
   // updates don't restart the running session and close the result modal.
   const onAttemptFinishedRef = useRef(onAttemptFinished);
   onAttemptFinishedRef.current = onAttemptFinished;
+  // The unmount cleanup below runs from a mount-only effect.
+  const storeRef = useRef(store);
+  storeRef.current = store;
 
   const startExercise = useCallback(() => {
     const engine = engineRef.current;
@@ -146,10 +159,13 @@ export function PracticePlayer({
     sessionRef.current = session;
     const isLast = exerciseIndex === exercises.length - 1;
     session.onCleared((attempt) => {
-      setResults((rs) =>
-        rs.map((r, i) => (i === exerciseIndex ? attempt.medal : r)),
-      );
-      if (attempt.medal) playClear(attempt.medal);
+      const medal = attempt.medal;
+      if (medal) {
+        setResults((rs) =>
+          rs.map((r, i) => (i === exerciseIndex ? betterMedal(r, medal) : r)),
+        );
+        playClear(medal);
+      }
       // The buffer is judged: freeze it (drops in-flight keys a fast typist
       // still has queued) and drop focus so Enter belongs to the dialog.
       engine.setEditable(false);
@@ -177,10 +193,22 @@ export function PracticePlayer({
       if (sessionRef.current?.state() !== "playing") return; // judged: freeze
       setKeystrokes((n) => n + 1);
       setRecentKeys((keys) => [...keys.slice(-19), key]);
-      setMode(engine.currentMode());
     });
+    // Not read inside onKeystroke: that fires before vim handles the key and
+    // would show the previous mode (one key late).
+    const offMode = engine.onModeChange(setMode);
     return () => {
+      // Leaving mid-attempt (← マップ) is giving up: record it like a retry
+      // does, so weakness analysis sees it (domain.md 例外ケース).
+      const session = sessionRef.current;
+      if (session?.state() === "playing") {
+        const abandoned = session.abandon();
+        if (abandoned.keystrokes > 0) {
+          void storeRef.current.appendAttempt(abandoned);
+        }
+      }
       offKeys();
+      offMode();
       engine.destroy();
       engineRef.current = null;
     };
@@ -205,9 +233,22 @@ export function PracticePlayer({
   useEffect(() => {
     if (!finished) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Enter") return;
       const dialog = dialogRef.current;
-      if (!dialog || dialog.contains(document.activeElement)) return;
+      if (!dialog) return;
+      if (event.key === "Tab") {
+        // Modal: Tab cycles through the dialog's buttons instead of walking
+        // out to the frozen screen behind it.
+        const buttons = [...dialog.querySelectorAll("button")];
+        if (buttons.length === 0) return;
+        const at = buttons.findIndex((b) => b === document.activeElement);
+        const step = event.shiftKey ? -1 : 1;
+        const nextIndex = (at + step + buttons.length) % buttons.length;
+        event.preventDefault();
+        buttons[at === -1 ? 0 : nextIndex]?.focus();
+        return;
+      }
+      if (event.key !== "Enter") return;
+      if (dialog.contains(document.activeElement)) return;
       event.preventDefault();
       dialog.querySelector("button")?.click(); // first button = primary
     };
@@ -335,8 +376,8 @@ export function PracticePlayer({
           </span>
           {exercise.title}
         </h1>
-        <p className="whitespace-nowrap pb-1 font-mono text-xs text-cream-dim">
-          バッファを GOAL と同じ形にすればパーフェクトライド!
+        <p className="whitespace-nowrap pb-1 text-lg text-cream-dim">
+          ゴールと同じ形にすればクリア。お手本以内ならパーフェクトライド!
         </p>
       </div>
 
@@ -362,13 +403,14 @@ export function PracticePlayer({
                 keystrokes,
                 showHints: aids.showHints,
                 difficulty,
+                results,
               })
             : sidePanel) ??
             (aids.showHints ? <GuideHintPanel hint={exercise.hint} /> : null)}
 
           <div className="pixel-panel p-4">
             <div className="mb-2 font-mono text-sm font-black tracking-[0.2em] text-cream-dim">
-              GOAL — この形にしよう
+              ゴール — この形にしよう
             </div>
             <pre className="overflow-x-auto rounded-lg border-2 border-ink bg-editor p-3 font-mono text-lg leading-9 text-editor-text">
               {exercise.targetBuffer}
@@ -378,7 +420,7 @@ export function PracticePlayer({
           {aids.showKeyLog && (
             <div className="pixel-panel p-4">
               <div className="mb-2 font-mono text-sm font-black tracking-[0.2em] text-cream-dim">
-                INPUT — 入力キー
+                インプット — 入力キー
               </div>
               <div className="flex min-h-8 flex-wrap gap-1">
                 {recentKeys.map((key, i) => (
@@ -422,7 +464,7 @@ export function PracticePlayer({
             transition={{ type: "spring", stiffness: 420, damping: 26 }}
             className="pixel-panel w-[640px] p-8 text-center [background:repeating-conic-gradient(from_0deg_at_50%_40%,rgb(255_210_94/0.08)_0deg_12deg,transparent_12deg_24deg),var(--color-surface)]"
           >
-            {renderResult(finished, { retry: startExercise, advance })}
+            {renderResult(finished, { retry: startExercise, advance }, results)}
             {aids.showSolution && (
               <SolutionReveal
                 exercise={exercise}
@@ -524,7 +566,7 @@ function SolutionReveal({
         ))}
       </div>
       {exercise.hint && (
-        <p className="mt-2 text-cream-dim">🎯 {exercise.hint}</p>
+        <p className="mt-2 text-lg text-cream-dim">🎯 {exercise.hint}</p>
       )}
     </div>
   );

@@ -4,13 +4,13 @@
  * A day is "active" when at least one learning activity completes on it
  * (R8); the streak is the count of consecutive active days. Missed days
  * consume stocked freezes automatically (R9); with no freeze cover, the
- * streak resets (R10). Freezes replenish by +1 per 7 consecutive active
- * days, capped at 2 (R11, P3).
+ * streak resets (R10). Freezes replenish by +1 each time the streak reaches
+ * a multiple of 7, capped at 2 (R11, P3).
  */
 import { daysBetween, type LocalDate } from "../localDate";
 
 const MAX_FREEZES = 2;
-/** P3: one freeze earned per this many consecutive active days. */
+/** P3: one freeze earned each time the streak reaches a multiple of this. */
 const FREEZE_REPLENISH_EVERY = 7;
 
 export interface StreakState {
@@ -71,9 +71,11 @@ export function recordActivity(
   const current = continued ? state.current + 1 : 1;
   const freezesAfterCover =
     continued && missedDays > 0 ? state.freezes - missedDays : state.freezes;
-  // P3: every 7th consecutive day earns a freeze (cap 2).
+  // P3: every 7th streak day earns a freeze (cap 2). Deliberately counted on
+  // the streak itself, so a day reached across a freeze-covered gap still
+  // earns one — the freeze just spent can come straight back.
   const freezes =
-    current > 0 && current % FREEZE_REPLENISH_EVERY === 0
+    current % FREEZE_REPLENISH_EVERY === 0
       ? Math.min(MAX_FREEZES, freezesAfterCover + 1)
       : freezesAfterCover;
 
@@ -95,4 +97,24 @@ export function recordActivity(
         : { kind: "extended" };
 
   return { state: nextState, outcome };
+}
+
+/**
+ * The streak as it stands on `today`, for display. The stored state only
+ * changes when an activity is recorded, so after skipped days it still holds
+ * the old count; this applies R9/R10 to the days missed so far (today itself
+ * is still open and never counts as missed):
+ *   - freezes cover every missed day → streak intact, those freezes shown spent;
+ *   - otherwise → current is 0 and the stock is untouched (P10).
+ * Never persist the result: recordActivity must fold the next activity into
+ * the stored state, or the "reset" outcome and the freeze spend would be lost.
+ */
+export function streakAsOf(state: StreakState, today: LocalDate): StreakState {
+  if (state.lastActiveDate === null) return state;
+  // <= 0 also covers a clock moved backwards: show the stored state as is.
+  const missedDays = daysBetween(state.lastActiveDate, today) - 1;
+  if (missedDays <= 0) return state;
+  return missedDays <= state.freezes
+    ? { ...state, freezes: state.freezes - missedDays }
+    : { ...state, current: 0 };
 }

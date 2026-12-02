@@ -40,9 +40,20 @@ describe("weakCommands (R19, P5)", () => {
     expect(weakCommands(attempts)).toEqual([]);
   });
 
-  it("ignores commands with fewer than 3 attempts (P5 refinement)", () => {
-    const attempts = [attempt(["f"], "bronze"), attempt(["f"], "bronze")];
-    expect(weakCommands(attempts)).toEqual([]);
+  it("ignores commands with fewer than 5 attempts (P5)", () => {
+    const four = Array.from({ length: 4 }, () => attempt(["f"], "bronze"));
+    expect(weakCommands(four)).toEqual([]);
+    expect(weakCommands([...four, attempt(["f"], "bronze")])).toEqual([
+      commandId("f"),
+    ]);
+  });
+
+  it("lists weak commands in the order they first appear in the log", () => {
+    const bronzes = (command: string, n: number) =>
+      Array.from({ length: n }, () => attempt([command], "bronze"));
+    // b is attempted more often, but a shows up first
+    const attempts = [...bronzes("a", 5), ...bronzes("b", 8)];
+    expect(weakCommands(attempts)).toEqual([commandId("a"), commandId("b")]);
   });
 
   it("judges only the most recent 5 attempts", () => {

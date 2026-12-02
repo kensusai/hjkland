@@ -1,8 +1,8 @@
 /**
  * Curriculum types and unlock rules (docs/domain.md R5–R7).
  * Content is code-managed static data (docs/database.md); only clear records
- * are persisted. A lesson unlocks commands (R5); lessons within an area are
- * ordered and gate the next (R7); an area opens when the previous is cleared.
+ * are persisted. A lesson unlocks commands (R5). Lesson order is a
+ * recommendation only — every lesson is playable at any time (R7).
  */
 import type { CommandId, LessonId } from "../ids";
 import type { Exercise } from "../practice/exercise";
@@ -82,4 +82,34 @@ export function unlockedCommands(
     }
   }
   return unlocked;
+}
+
+/** The command shown on the map/quiz: the part before " — " in a lesson title. */
+export function commandLabel(title: string): string {
+  return title.split(" — ")[0] ?? title;
+}
+
+export interface LessonRef {
+  areaIndex: number;
+  lessonIndex: number;
+  lesson: Lesson;
+}
+
+/**
+ * The recommended next lesson (R7): the first uncleared lesson in curriculum
+ * order — the same one areaLessonStatuses marks "current". Null once
+ * everything is cleared.
+ */
+export function nextRecommendedLesson(
+  profile: Profile,
+  areas: Area[],
+): LessonRef | null {
+  for (const [areaIndex, area] of areas.entries()) {
+    for (const [lessonIndex, lesson] of area.lessons.entries()) {
+      if (!isLessonCleared(profile, lesson.id)) {
+        return { areaIndex, lessonIndex, lesson };
+      }
+    }
+  }
+  return null;
 }

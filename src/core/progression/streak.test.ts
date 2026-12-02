@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { localDate } from "../localDate";
-import { initialStreakState, recordActivity, type StreakState } from "./streak";
+import {
+  initialStreakState,
+  recordActivity,
+  streakAsOf,
+  type StreakState,
+} from "./streak";
 
 const d = localDate;
 
@@ -70,6 +75,19 @@ describe("recordActivity — streak rules", () => {
     expect(outcome).toEqual({ kind: "reset", previous: 12 });
   });
 
+  it("replenishes on the 7th streak day even across a freeze-covered gap (P3)", () => {
+    const before: StreakState = {
+      current: 6,
+      longest: 6,
+      lastActiveDate: d("2026-07-11"),
+      freezes: 1,
+    };
+    // 7/12 is skipped → the freeze is spent, and reaching 7 earns it back
+    const { state, outcome } = on(before, "2026-07-13");
+    expect(state).toMatchObject({ current: 7, freezes: 1 });
+    expect(outcome).toEqual({ kind: "freezeConsumed", consumed: 1 });
+  });
+
   it("replenishes one freeze every 7 consecutive days, capped at 2 (R11, P3)", () => {
     let state = initialStreakState;
     for (let day = 1; day <= 7; day++) {
@@ -109,5 +127,57 @@ describe("recordActivity — streak rules", () => {
     const { state, outcome } = on(base, "2026-07-10");
     expect(state).toBe(base);
     expect(outcome).toEqual({ kind: "alreadyActiveToday" });
+  });
+});
+
+describe("streakAsOf — the streak as it stands today (R9, R10)", () => {
+  const base: StreakState = {
+    current: 12,
+    longest: 12,
+    lastActiveDate: d("2026-07-10"),
+    freezes: 1,
+  };
+  const asOf = (state: StreakState, date: string) => streakAsOf(state, d(date));
+
+  it("is unchanged on the last active day and the day after", () => {
+    expect(asOf(base, "2026-07-10")).toBe(base);
+    // Yesterday was active; today is still open — nothing is missed yet.
+    expect(asOf(base, "2026-07-11")).toBe(base);
+  });
+
+  it("shows a freeze as spent once it has covered a missed day (R9)", () => {
+    expect(asOf(base, "2026-07-12")).toMatchObject({ current: 12, freezes: 0 });
+  });
+
+  it("shows 0 once the missed days outrun the freezes, keeping the stock (R10, P10)", () => {
+    expect(asOf(base, "2026-07-13")).toMatchObject({
+      current: 0,
+      freezes: 1,
+      longest: 12,
+    });
+    expect(asOf({ ...base, freezes: 0 }, "2026-08-10").current).toBe(0);
+  });
+
+  it("agrees with what the next activity would record", () => {
+    for (const today of [
+      "2026-07-11",
+      "2026-07-12",
+      "2026-07-13",
+      "2026-07-20",
+    ]) {
+      for (const freezes of [0, 1, 2]) {
+        const state = { ...base, freezes };
+        const shown = asOf(state, today);
+        const { outcome } = on(state, today);
+        expect(shown.current === 0, `${today} with ${freezes} freezes`).toBe(
+          outcome.kind === "reset",
+        );
+      }
+    }
+  });
+
+  it("leaves a never-started streak and a rewound clock alone", () => {
+    expect(asOf(initialStreakState, "2026-07-12")).toBe(initialStreakState);
+    expect(asOf(base, "2026-07-01")).toBe(base);
   });
 });

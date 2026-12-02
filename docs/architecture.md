@@ -30,14 +30,16 @@ src/
     ports.ts      # 外界とのインターフェース: VimEngine, ProgressStore, Clock, RandomSource
   vim/         # VimEngine の実装(エミュレーションライブラリのラップ)
   storage/     # ProgressStore の実装(IndexedDB、エクスポート/インポート)
+  backup/      # 任意のクラウドバックアップ(GitHub Gist との通信。ADR-0008)
   ui/          # 画面・コンポーネント・演出・ルーティング
-  main.ts(x)   # 組み立て(core と実装を配線)と起動
+  main.ts(x)   # 起動(storage と Clock を App に渡す)
 ```
 
 | 場所          | 責務                                                             | 置いてはいけないもの                                                         |
 | ------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | core          | 用語集の概念と業務ルール R1〜R19、ユースケースの手順、ポート定義 | フレームワーク・ブラウザ API への import(`Date.now()`・`Math.random()` 含む) |
 | vim / storage | `ports.ts` のインターフェースの実装                              | 業務ルール(判定・計算)そのもの                                               |
+| backup        | エクスポート JSON を gist へ push / pull する通信だけ            | 業務ルール、進捗データの解釈(中身は storage の JSON をそのまま運ぶ)          |
 | ui            | 画面・演出・入力の受け付け。core の関数を呼ぶ                    | 業務ルールの再実装(評価判定を UI 側で計算し直す等)                           |
 
 クリーンアーキテクチャ4層との対応(開発原則の適用形): core = domain + usecase、vim / storage / ui = adapter + infra。
@@ -47,18 +49,22 @@ src/
 **守るルールは2つだけ:**
 
 1. **core の純粋性**: `core/` は `core/` 以外を import しない。外界(時刻・乱数・エンジン・保存)が必要なものはすべて `ports.ts` のインターフェース経由で受け取る。
-2. **エンジンはポートの向こう**: ui は vim ライブラリの API を直接呼ばず、`VimEngine` インターフェースを通す。
+2. **エンジンはポートの向こう**: ui は vim ライブラリの API を直接呼ばず、`VimEngine` インターフェースを通す。ui が持つ型は `MountedVimEngine`(`VimEngine` + focus / blur / setEditable / destroy。`src/vim/` が定義)までで、CodeMirror の `view` やプログラム入力を含む `CodeMirrorVimEngine` はテスト・リプレイ専用。
 
 ```
 ui ──▶ core ◀── vim, storage(ports.ts の実装)
-main ──▶ 全部(配線のみ)
+ui ──▶ vim(PracticePlayer が createVimEngine でエディタを生成)
+ui ──▶ backup(App / store / BackupPanel が push・pull を呼ぶ)
+main ──▶ storage, ui(ProgressStore と Clock を App に渡して起動)
 ```
+
+backup は core のポートを持たない: ルールに関与せず、ui からしか使わないため(ADR-0008)。
 
 それ以外(ui が storage を直接使う等)は自由。迷ったら「シンプルに書けるほう」を選ぶ。
 
 **違反の検出方法:**
 
-- lint で「`core/` 内から `core/` 外への import 禁止」を機械的に検査する(1ルールで済む。具体ツールは技術選定・CI 構築フェーズで確定)。CI で必須チェックにする。
+- lint で「`core/` 内から `core/` 外への import 禁止」を機械的に検査する(`eslint.config.js` の core 純粋性ルール。`src/` 直下にディレクトリを足したら禁止リストにも足す)。CI で必須チェックにする。
 - レビュー観点: 業務ルールの計算・判定が ui / vim / storage に書かれていないか。
 
 ## モジュール分割
@@ -81,7 +87,9 @@ main ──▶ 全部(配線のみ)
 | ------------- | ------------------------------- | --------------------------------- | -------------------------------------------------------------------------------- |
 | ntfy.sh(通知) | HTTPS(スケジューラから publish) | アプリ本体とは無関係(外部→スマホ) | ベストエフォート。未達でもアプリ・ストリーク判定に影響なし(domain.md 例外ケース) |
 
-アプリ本体からの外部通信は**ゼロ**(静的アセットの取得を除く)。進捗・成績データを外部に送信しない(domain.md 禁止事項)。
+| GitHub Gist API(任意バックアップ) | HTTPS(ブラウザから直接) | アプリ → GitHub(push)/ GitHub → アプリ(pull) | ベストエフォート。push 失敗はログのみ。起動時の復元に失敗したら自動 push を止めて警告(ADR-0008) |
+
+アプリ本体からの外部通信は、オーナーがトークンを設定して**明示的に有効化した**クラウドバックアップ(ADR-0008、送信先は GitHub のみ)だけ。未設定なら通信はゼロ(静的アセットの取得を除く)。それ以外に進捗・成績データを外部へ送信しない(domain.md 禁止事項)。
 
 ## ADR 作成ルール
 

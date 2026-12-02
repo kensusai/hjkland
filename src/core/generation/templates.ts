@@ -8,7 +8,7 @@
 import { commandId, exerciseId, type CommandId } from "../ids";
 import type { Exercise } from "../practice/exercise";
 import type { RandomSource } from "../ports";
-import { nextInt, pick } from "./rng";
+import { nextInt, pick, pickDistinct } from "./rng";
 
 export interface GeneratedExercise {
   exercise: Exercise;
@@ -110,9 +110,9 @@ const duplicateLine: ExerciseTemplate = {
   requires: cmd("j", "dd"),
   practices: cmd("j", "dd"),
   generate(rng, id) {
-    const lines = Array.from({ length: 3 + nextInt(rng, 2) }, () =>
-      codeLine(rng),
-    );
+    // Distinct lines: a repeated draw would put a second adjacent pair in
+    // the buffer that is ALSO in the target — deleting it never clears.
+    const lines = pickDistinct(rng, CODE_LINES, 3 + nextInt(rng, 2));
     const dupIndex = nextInt(rng, lines.length);
     const initial = [
       ...lines.slice(0, dupIndex + 1),
@@ -414,21 +414,24 @@ const transcribe: ExerciseTemplate = {
     const solution: string[] = [];
     let cursor = 0;
     for (const i of [...diffs].sort((a, b) => a - b)) {
+      // Back to normal mode before moving on to the next word.
+      if (solution.length > 0) solution.push("<Esc>");
       solution.push(
         ...Array<string>(i - cursor).fill("w"),
         "c",
         "i",
         "w",
         ...correct[i]!,
-        "<Esc>",
       );
       cursor = i;
     }
+    // No trailing <Esc>: the exercise clears the moment the last character
+    // lands (R1), so a final Esc could never be pressed.
     return {
       exercise: {
         id: exerciseId(id),
         title: "写経 — 手本と一致させよ",
-        hint: "違う単語まで w で跳び、ciw で書き換えて Esc。TARGET が手本だ。",
+        hint: "違う単語まで w で跳び、ciw で書き換えて Esc。ゴールが手本だ。",
         initialBuffer: initial,
         targetBuffer: target,
         par: solution.length,

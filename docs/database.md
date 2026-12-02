@@ -72,7 +72,7 @@ const DailyChallengeSchema = z.object({
 });
 ```
 
-ID(`LessonId`, `ExerciseId`, `CommandId`)は zod の `.brand()` による branded type とし、取り違えをコンパイルエラーにする。
+ID(`LessonId`, `ExerciseId`, `CommandId`)は core の branded type(`src/core/ids.ts`)。保存スキーマ上は `z.string()` で、読み込み時に `schema.ts` の変換関数(`toCoreProfile` など)が core の型へ付け替える。
 
 ## リレーション(ER 図)
 
@@ -164,7 +164,7 @@ IndexedDB には NOT NULL / CHECK / FK が無い。不変条件は「keyPath の
 ## seed データ
 
 - カリキュラム(エリア・レッスン・お題定義・パー)はコード管理の静的 TS データ(`src/core/curriculum/` 配下)。DB への投入は無い。
-- 開発用のダミー進捗は `fixtures/` にエクスポート形式の JSON として置き、インポート機能で投入する(専用の seed 機構を作らない)。
+- 開発用のダミー進捗が必要なときは、エクスポート形式の JSON を用意してインポート機能で投入する(専用の seed 機構も、リポジトリ内の fixtures も持たない)。
 
 ## 削除方針
 
@@ -175,6 +175,8 @@ IndexedDB には NOT NULL / CHECK / FK が無い。不変条件は「keyPath の
 | `profile`         | 全リセット機能のみ(個別削除なし) | リセットは確認ダイアログ+事前エクスポート必須(domain.md 禁止事項) |
 
 論理削除は導入しない(単一ユーザーで「削除の取り消し」要求が無い。エクスポートが実質のごみ箱)。
+
+`profile.exerciseBests` のドリル分(`drill-<seed>-<n>`)も削除しない。ドリルのお題 ID はセッションごとに新規なので、再挑戦されない記録が1セッション最大5件(1件およそ55バイト)ずつ増えるが、これは意図的に残している: セッション内のやり直しで XP を二重付与しない判定(R16)と、金の数を数える実績の原資を兼ねるため。毎日1セッションでも年100KB程度で、`attempts` より増加は遅い。Profile の保存や起動が体感で遅くなったら、ドリルの金カウンタを分離して古いドリル記録を間引く(スキーマ v2)。
 
 ## 監査ログ方針
 

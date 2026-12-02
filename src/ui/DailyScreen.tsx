@@ -13,11 +13,13 @@ import {
   ResultFooter,
   type FinishedInfo,
 } from "./PracticePlayer";
+import { errorMessage, LoadingScreen, MessageScreen } from "./ScreenStatus";
 import { useAppStore } from "./storeContext";
 
 type State =
   | { status: "loading" }
   | { status: "unavailable" }
+  | { status: "error"; message: string }
   | { status: "ready"; record: DailyChallengeRecord };
 
 export function DailyScreen() {
@@ -34,41 +36,47 @@ export function DailyScreen() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const today = localDateOf(clock.now());
-      const existing = await store.loadDailyChallenge(today);
-      const record = resolveDailyChallenge(existing, today, profileRef.current);
-      if (cancelled) return;
-      if (!record) {
-        setState({ status: "unavailable" });
-        return;
+      try {
+        const today = localDateOf(clock.now());
+        const existing = await store.loadDailyChallenge(today);
+        const record = resolveDailyChallenge(
+          existing,
+          today,
+          profileRef.current,
+        );
+        if (cancelled) return;
+        if (!record) {
+          setState({ status: "unavailable" });
+          return;
+        }
+        if (!existing) await store.saveDailyChallenge(record); // freeze (R13)
+        if (!cancelled) setState({ status: "ready", record });
+      } catch (error) {
+        if (!cancelled) {
+          setState({ status: "error", message: errorMessage(error) });
+        }
       }
-      if (!existing) await store.saveDailyChallenge(record); // freeze (R13)
-      setState({ status: "ready", record });
     })();
     return () => {
       cancelled = true;
     };
   }, [clock, store]);
 
-  if (state.status === "loading") {
-    return (
-      <main className="flex min-h-screen items-center justify-center font-mono text-cream-faint">
-        ローディング<span className="blink">▮</span>
-      </main>
-    );
-  }
+  const goHome = () => navigate({ screen: "home" });
+  if (state.status === "loading") return <LoadingScreen />;
   if (state.status === "unavailable") {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4 font-mono">
-        <p>デイリーチャレンジは最初のレッスンをクリアすると開放される。</p>
-        <button
-          type="button"
-          className="btn-chunky border-b-[6px] border-shu-dark bg-shu px-8 py-3 font-black text-[#fff6ec]"
-          onClick={() => navigate({ screen: "home" })}
-        >
-          パークへ
-        </button>
-      </main>
+      <MessageScreen onHome={goHome}>
+        きょうのライドは、もう少しレッスンを進めるとオープンする。
+      </MessageScreen>
+    );
+  }
+  if (state.status === "error") {
+    return (
+      <MessageScreen onHome={goHome} detail={state.message}>
+        きょうのライドを読み込めませんでした。再読み込みしても直らないときは、エクスポート済みの
+        JSON をインポートして復旧できます。
+      </MessageScreen>
     );
   }
 
@@ -93,7 +101,7 @@ export function DailyScreen() {
         <>
           <button
             type="button"
-            onClick={() => navigate({ screen: "home" })}
+            onClick={goHome}
             className="text-sm text-cream-faint hover:text-cream"
           >
             ← マップ
@@ -109,7 +117,7 @@ export function DailyScreen() {
           info={info}
           xpGained={settled?.xpGained ?? 0}
           onRetry={controls.retry}
-          onHome={() => navigate({ screen: "home" })}
+          onHome={goHome}
         />
       )}
     />
@@ -134,7 +142,7 @@ function DailyResult({
       <div className="mt-3 font-mono text-sm font-black text-matcha">
         今日のライド、完了!! 🔥{profile.streak.current}日
       </div>
-      <p className="mt-2 text-xs text-cream-faint">
+      <p className="mt-2 text-lg text-cream-dim">
         自己ベスト:{" "}
         {profile.exerciseBests[info.attempt.exerciseId]?.keystrokes ?? "—"}{" "}
         キー。同じライドをより少ないキーでクリアすると「ベスト更新」だ。

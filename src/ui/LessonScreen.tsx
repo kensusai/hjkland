@@ -8,6 +8,7 @@ import {
   applyPracticeAttempt,
   recordLearningActivity,
 } from "../core/applyProgress";
+import { commandLabel } from "../core/curriculum/curriculum";
 import { markLessonCleared } from "../core/curriculum/markLessonCleared";
 import { areas } from "../core/curriculum/areas";
 import {
@@ -84,7 +85,7 @@ export function LessonScreen({
           </button>
           <span className="border-2 border-ink px-2 text-[0.625rem] tracking-widest text-cream-faint">
             {areas[areaIndex]?.name.split(" — ")[0]} ·{" "}
-            {lesson.title.split(" — ")[0]}
+            {commandLabel(lesson.title)}
           </span>
         </>
       }
@@ -118,7 +119,7 @@ export function LessonScreen({
               </p>
             )}
             {lesson.note && (
-              <p className="mt-2 border-l-2 border-ink-bold pl-2 text-cream-faint">
+              <p className="mt-2 border-l-2 border-ink-bold pl-2 text-lg text-cream-dim">
                 💡 {lesson.note}
               </p>
             )}
@@ -162,7 +163,9 @@ function LessonResult({
       {info.isLastExercise && (
         <div className="mt-3 flex items-center justify-center gap-2 font-mono font-black text-matcha-dim">
           <MascotSprite mood="hype" size={40} />
-          {boss ? "ボスライド制覇!! すごい!!" : "ライド制覇!! やったね!!"}
+          {boss
+            ? "メインアトラクション制覇!! すごい!!"
+            : "ライド制覇!! やったね!!"}
         </div>
       )}
       <ResultFooter

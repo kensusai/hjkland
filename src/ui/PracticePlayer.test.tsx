@@ -34,10 +34,13 @@ interface FakeVimEngine {
   focus(): void;
   blur(): void;
   setEditable(editable: boolean): void;
+  onModeChange(listener: (mode: string) => void): () => void;
   destroy(): void;
   /** Test hooks: simulate a pressed key / a buffer edit. */
   pressKey(key: string): void;
   changeBuffer(buffer: string): void;
+  /** Test hook: vim switched mode (after handling a key). */
+  changeMode(mode: string): void;
   /** Test hook: last value passed to setEditable (null = never called). */
   lastEditable: boolean | null;
 }
@@ -47,6 +50,7 @@ const hoisted = vi.hoisted(() => {
   const makeEngine = (): FakeVimEngine => {
     const keyListeners = new Set<(key: string) => void>();
     const bufferListeners = new Set<(buffer: string) => void>();
+    const modeListeners = new Set<(mode: string) => void>();
     let buffer = "";
     return {
       view: null,
@@ -54,6 +58,7 @@ const hoisted = vi.hoisted(() => {
       reset(initial: string) {
         buffer = initial;
         this.lastEditable = true; // reset always unfreezes (engine contract)
+        this.changeMode("normal"); // ...and returns to normal mode
       },
       currentBuffer: () => buffer,
       currentMode: () => "normal",
@@ -73,9 +78,17 @@ const hoisted = vi.hoisted(() => {
       setEditable(value: boolean) {
         this.lastEditable = value;
       },
+      onModeChange(listener) {
+        modeListeners.add(listener);
+        return () => modeListeners.delete(listener);
+      },
       destroy() {
         keyListeners.clear();
         bufferListeners.clear();
+        modeListeners.clear();
+      },
+      changeMode(mode) {
+        for (const listener of [...modeListeners]) listener(mode);
       },
       pressKey(key) {
         for (const listener of [...keyListeners]) listener(key);
@@ -123,7 +136,7 @@ const exercise: Exercise = {
   practicedCommands: [commandId("x")],
 };
 
-function renderPlayer() {
+function renderPlayer(exercises: Exercise[] = [exercise]) {
   const appended: Attempt[] = [];
   const progressStore: ProgressStore = {
     loadProfile: () => Promise.resolve(initialProfile),
@@ -141,19 +154,26 @@ function renderPlayer() {
   const clock = { now: () => new Date("2026-07-22T12:00:00") };
   const appStore = createAppStore(progressStore, clock, initialProfile);
   const onAttemptFinished = vi.fn();
-  render(
+  const { unmount } = render(
     <StoreProvider store={appStore}>
       <PracticePlayer
-        exercises={[exercise]}
+        exercises={exercises}
         source="drill"
         onAttemptFinished={onAttemptFinished}
-        renderResult={() => <div>RESULT</div>}
+        renderResult={(_info, controls, results) => (
+          <div>
+            <span data-testid="results">{results.join(",")}</span>
+            <button type="button" onClick={controls.retry}>
+              RETRY
+            </button>
+          </div>
+        )}
       />
     </StoreProvider>,
   );
   const engine = hoisted.engines.at(-1);
   if (!engine) throw new Error("engine was not created");
-  return { engine, onAttemptFinished, appended };
+  return { engine, onAttemptFinished, appended, unmount };
 }
 
 describe("PracticePlayer session lifecycle", () => {
@@ -193,5 +213,73 @@ describe("PracticePlayer session lifecycle", () => {
       engine.changeBuffer(exercise.targetBuffer);
     });
     expect(onAttemptFinished).toHaveBeenCalledTimes(1);
+  });
+
+  it("records an abandoned attempt when the player leaves mid-attempt", () => {
+    const { engine, appended, unmount } = renderPlayer();
+    act(() => {
+      engine.pressKey("j");
+      engine.pressKey("x");
+    });
+    unmount(); // ← マップ
+    expect(appended).toHaveLength(1);
+    expect(appended[0]).toMatchObject({ result: "abandoned", keystrokes: 2 });
+  });
+
+  it("records nothing when leaving before a key or after the clear", () => {
+    const untouched = renderPlayer();
+    untouched.unmount();
+    expect(untouched.appended).toHaveLength(0);
+
+    const cleared = renderPlayer();
+    act(() => {
+      cleared.engine.pressKey("x");
+      cleared.engine.changeBuffer(exercise.targetBuffer);
+    });
+    cleared.unmount();
+    expect(cleared.appended).toHaveLength(0); // the clear is the parent's to record
+  });
+
+  it("shows the mode vim is in now, not the one before the last key", () => {
+    const { engine } = renderPlayer();
+    expect(screen.getByText("NORMAL")).toBeDefined();
+    act(() => {
+      engine.pressKey("i"); // announced BEFORE vim handles it...
+      engine.changeMode("insert"); // ...then vim switches
+    });
+    expect(screen.getByText("INSERT")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "もう一回乗る" }));
+    expect(screen.getByText("NORMAL")).toBeDefined(); // a retry starts in normal
+  });
+
+  it("keeps the best result of an exercise when a retry does worse", () => {
+    const { engine } = renderPlayer();
+    act(() => {
+      engine.pressKey("x"); // 1 key on par 3 → gold
+      engine.changeBuffer(exercise.targetBuffer);
+    });
+    expect(screen.getByTestId("results").textContent).toBe("gold");
+    fireEvent.click(screen.getByRole("button", { name: "RETRY" }));
+    act(() => {
+      for (let i = 0; i < 20; i++) engine.pressKey("l"); // far over par → bronze
+      engine.changeBuffer("abc"); // away from the target, then back onto it
+      engine.changeBuffer(exercise.targetBuffer);
+    });
+    expect(screen.getByTestId("results").textContent).toBe("gold");
+  });
+
+  it("keeps Tab inside the result dialog", () => {
+    const { engine } = renderPlayer();
+    act(() => {
+      engine.pressKey("x");
+      engine.changeBuffer(exercise.targetBuffer);
+    });
+    const inDialog = screen.getByRole("button", { name: "RETRY" });
+    const behind = screen.getByRole("button", { name: "もう一回乗る" });
+    behind.focus();
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(inDialog);
+    fireEvent.keyDown(window, { key: "Tab" }); // only button → stays put
+    expect(document.activeElement).toBe(inDialog);
   });
 });

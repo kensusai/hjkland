@@ -1,8 +1,8 @@
 /**
  * Weakness detection (R19, P5): a command is weak when, among its last 5
  * attempts, silver-or-better results number 2 or fewer. Commands with fewer
- * than 3 recorded attempts are not judged (too little signal) — a refinement
- * of P5 noted in domain.md. Runs over the attempt log in memory; never on the
+ * than 5 recorded attempts are not judged: on a shorter window the fixed
+ * count would flag e.g. 2 good results out of 3 (P5, domain.md). Runs over the attempt log in memory; never on the
  * boot path (docs/database.md パフォーマンス方針).
  */
 import type { CommandId } from "../ids";
@@ -11,12 +11,13 @@ import type { Attempt } from "../practice/attempt";
 
 const WINDOW = 5;
 const GOOD_THRESHOLD = 2;
-const MIN_ATTEMPTS = 3;
+/** Judge only a full window (P5). */
+const MIN_ATTEMPTS = WINDOW;
 
 const isGood = (attempt: Attempt) =>
   attempt.medal === "gold" || attempt.medal === "silver";
 
-/** Weak commands, ordered from most to least attempted (stable for UI). */
+/** Weak commands, in the order they first appear in the log (stable for UI). */
 export function weakCommands(attempts: Attempt[]): CommandId[] {
   const byCommand = new Map<CommandId, Attempt[]>();
   for (const attempt of attempts) {

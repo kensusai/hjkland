@@ -34,3 +34,23 @@ export function pick<T>(rng: RandomSource, items: readonly T[]): T {
   if (items.length === 0) throw new RangeError("pick from empty list");
   return items[nextInt(rng, items.length)]!;
 }
+
+/**
+ * Pick `count` different elements, in random order (partial Fisher–Yates).
+ * @throws RangeError when the list has fewer than `count` items (caller bug).
+ */
+export function pickDistinct<T>(
+  rng: RandomSource,
+  items: readonly T[],
+  count: number,
+): T[] {
+  if (count > items.length) {
+    throw new RangeError(`cannot pick ${count} distinct of ${items.length}`);
+  }
+  const pool = [...items];
+  for (let i = 0; i < count; i++) {
+    const j = i + nextInt(rng, pool.length - i);
+    [pool[i], pool[j]] = [pool[j]!, pool[i]!];
+  }
+  return pool.slice(0, count);
+}

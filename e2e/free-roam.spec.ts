@@ -4,9 +4,7 @@
  * into any lesson — here, area 7's Ctrl-v lesson — and actually play it.
  */
 import { expect, test } from "@playwright/test";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore plain ESM helper shared with the drive scripts
-import { pressKeys, resetDatabase } from "./lib.mjs";
+import { pressKeys, resetDatabase } from "./lib";
 
 test("a fresh profile can jump straight into an area-7 lesson", async ({
   page,
@@ -16,7 +14,7 @@ test("a fresh profile can jump straight into an area-7 lesson", async ({
   await expect(page.getByText("パークマップ")).toBeVisible();
 
   // Not the recommended lesson — three areas ahead of it.
-  await page.getByLabel("Ctrl-v (upcoming)").click();
+  await page.getByLabel("Ctrl-v — 未クリア(いつでも挑戦できる)").click();
   await expect(page.locator(".editor-host .cm-content")).toBeVisible();
   await expect(page.getByText(/スポットライト劇場/)).toBeVisible();
 

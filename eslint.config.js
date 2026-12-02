@@ -43,9 +43,12 @@ export default tseslint.config(
                 "core は core 以外(ライブラリ・フレームワーク)を import しない (ADR-0005)。外界は core/ports.ts 経由で受け取る。",
             },
             {
-              regex: "^(\\.\\./)+(vim|storage|ui)(/|$)",
+              // Every sibling of src/core, by name. A regex cannot tell how
+              // deep the importing file sits, so "anything outside core"
+              // is not expressible — add new src/ directories here.
+              regex: "^(\\.\\./)+(vim|storage|ui|backup|main)(/|\\.|$)",
               message:
-                "core から shell (vim/storage/ui) への import は禁止 (ADR-0005)。",
+                "core から core の外 (vim/storage/ui/backup/main …) への import は禁止 (ADR-0005)。",
             },
           ],
         },
@@ -71,6 +74,14 @@ export default tseslint.config(
         {
           name: "fetch",
           message: "core は外部通信をしない (ADR-0001, ADR-0005)。",
+        },
+        {
+          name: "navigator",
+          message: "core はブラウザ API に依存しない (ADR-0005)。",
+        },
+        {
+          name: "sessionStorage",
+          message: "core は保存を ProgressStore ポート経由で行う (ADR-0005)。",
         },
       ],
       "no-restricted-properties": [

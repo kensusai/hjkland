@@ -1,7 +1,8 @@
 /**
- * Playwright config for the e2e smoke suite (docs/ci.md). Only *.spec.ts
- * files run under this runner; the exploratory drive scripts (e2e/drive-*.mjs)
- * stay standalone. The dev server is started automatically (reused locally).
+ * Playwright config for the e2e suite (docs/ci.md). Only *.spec.ts files run
+ * under this runner; the production probes (e2e/verify-live.mjs,
+ * e2e/perf-probe.mjs) stay standalone. The dev server is started
+ * automatically (reused locally).
  */
 import { defineConfig } from "@playwright/test";
 

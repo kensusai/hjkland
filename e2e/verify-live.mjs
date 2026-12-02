@@ -26,7 +26,9 @@ const sw = await page.evaluate(
 );
 console.log("[live] service worker API present:", sw);
 await page.screenshot({
-  path: process.env.SHOTS_DIR + "/live-home.png",
+  // Without the fallback an unset SHOTS_DIR wrote into a literal
+  // "undefined/" folder at the repo root.
+  path: `${process.env.SHOTS_DIR ?? "test-results"}/live-home.png`,
   fullPage: false,
 });
 await browser.close();

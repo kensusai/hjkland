@@ -3,12 +3,10 @@
  * real browser — boot → home → play lesson 1 → clear → unlock → persist.
  * Unit tests cannot cover this path end-to-end (real DOM key delivery has
  * bitten us before: see docs/vim-coverage.md and the M5 keystroke bug).
- * Deeper flows stay in the manual drive scripts (e2e/drive-*.mjs).
+ * Content-wide replay lives in e2e/content.spec.ts.
  */
 import { expect, test } from "@playwright/test";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore plain ESM helper shared with the drive scripts
-import { pressKeys, resetDatabase } from "./lib.mjs";
+import { pressKeys, resetDatabase } from "./lib";
 
 test("boot → lesson 1 → clear → unlock → streak persists", async ({ page }) => {
   await page.goto("/");
@@ -50,12 +48,12 @@ test("boot → lesson 1 → clear → unlock → streak persists", async ({ page
 
   // Back home: lesson 1 cleared, lesson 2 is current, streak recorded.
   await expect(page.getByText("パークマップ")).toBeVisible();
-  await expect(page.getByLabel("x (cleared)")).toBeVisible();
-  await expect(page.getByLabel("h l (current)")).toBeVisible();
+  await expect(page.getByLabel("x — クリア済み")).toBeVisible();
+  await expect(page.getByLabel("h l — おすすめの次")).toBeVisible();
 
   // Persistence: everything survives a reload (IndexedDB).
   await page.reload();
   await expect(page.getByText("パークマップ")).toBeVisible();
-  await expect(page.getByLabel("x (cleared)")).toBeVisible();
+  await expect(page.getByLabel("x — クリア済み")).toBeVisible();
   await expect(page.locator("header")).toContainText("連続来園");
 });

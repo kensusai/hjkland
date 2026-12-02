@@ -11,7 +11,7 @@
 ワークフロー: `.github/workflows/ci.yml`(2ジョブ)。
 
 - `check`: 下表の lint→format→型→テスト→ビルド。
-- `smoke`: 実ブラウザの E2E スモーク(`npm run e2e` = Playwright)。起動→レッスン1クリア→解放→永続化を検証し、キーストローク計測(R2)の厳密なカウントもここで固定する。ユニットテストだけでは DOM 経路のバグを見逃した実績があるため(M5/M7)。ブラウザは actions/cache でキャッシュ。失敗時は trace を artifact に保存。
+- `smoke`: 実ブラウザの E2E スモーク(`npm run e2e` = Playwright)。起動→レッスン1クリア→解放→永続化を検証し、キーストローク計測(R2)の厳密なカウントもここで固定する。`e2e/content.spec.ts` は手作りお題の全模範解答と生成ドリル 100 問を実キーで再生し、「目標に到達する・エンジンが数えた打数がお手本と一致する」を検証する(jsdom で再生できない j/k・検索・R を含むお題はここでしか証明できない)。ユニットテストだけでは DOM 経路のバグを見逃した実績があるため(M5/M7)。ブラウザは actions/cache でキャッシュ。失敗時は trace を artifact に保存。
 
 | 順序 | ステップ   | コマンド               | 落ちる条件                                           |
 | ---- | ---------- | ---------------------- | ---------------------------------------------------- |
@@ -24,7 +24,7 @@
 
 ローカルの `npm run check` は 1〜6 をすべて連結して実行する(CI では 1〜5 が `check` ジョブ、6 が `smoke` ジョブとして並列に走る)。e2e を check に含めるのは、UI 文言のリネームで e2e セレクタだけ古いまま CI が落ちた実績があるため(2026-08-01)。初回のみ `npx playwright install chromium` が必要。
 
-- **トリガー**: `main` への push とすべての pull request。タグトリガーは未使用(デプロイはインフラ構築フェーズで追加)。
+- **トリガー**: `main` への push とすべての pull request。タグトリガーは未使用。デプロイは CI 成功後に `deploy.yml` が行う(後述)。
 - **原則**: CI のコマンドはローカルと完全に同一(`npm run check` = 上記1〜6の連結)。CI 専用の隠しロジックを作らない。
 - **concurrency**: 同一ブランチ/PR の古い実行は新しい push でキャンセル(無料枠の節約)。
 
@@ -43,8 +43,8 @@
 ## シークレット管理
 
 - **この CI パイプラインはシークレットを一切使わない**(`permissions: contents: read` のみ)。
-- 将来必要になるのは ntfy トピック名(ADR-0004 の通知ワークフロー)のみ。その際は GitHub Secrets に置き、ワークフローファイル・ログに平文を書かない(ntfy トピック名は事実上の認証情報として扱う)。
-- リポジトリに `.env`・認証情報をコミットしない(CLAUDE.md 禁止事項)。アプリ自体が外部通信ゼロ(ADR-0001)のため、アプリ用シークレットは存在しない。
+- 使っているシークレットは通知ワークフロー(`notify.yml`、ADR-0004)の `NTFY_TOPIC` のみ。GitHub Secrets に置き、ワークフローファイル・ログに平文を書かない(ntfy トピック名は事実上の認証情報として扱う)。
+- リポジトリに `.env`・認証情報をコミットしない(CLAUDE.md 禁止事項)。アプリ用のシークレットはリポジトリに存在しない: 任意のクラウドバックアップ(ADR-0008)のトークンはオーナーのブラウザの localStorage にだけあり、ビルドにも CI にも渡らない。
 
 ## ブランチ保護
 
@@ -55,7 +55,7 @@
 
 ## デプロイトリガー(CD への接続点)
 
-- `main` push → `deploy.yml` がビルドして GitHub Pages へ公開(https://kensusai.github.io/hjkland/)。詳細は `docs/infrastructure.md`。
+- `main` への push で CI が**成功したら**、`deploy.yml`(`workflow_run`)がそのコミットをビルドして GitHub Pages へ公開(https://kensusai.github.io/hjkland/)。lint・テスト・e2e のどれかが落ちた push は公開されない。Pages への書き込み権限は deploy ジョブだけが持つ。詳細は `docs/infrastructure.md`。
 - 通知 cron は `notify.yml`(毎日 11:00 UTC)。Secret `NTFY_TOPIC` 未設定なら何もしない。CI/デプロイ/通知は役割ごとに別ワークフロー。
 
 ## 失敗時の運用

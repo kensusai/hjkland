@@ -31,7 +31,8 @@ export default defineConfig({
   ],
   test: {
     // core is pure TypeScript (ADR-0005), so the default node environment is
-    // enough; switch per-file to jsdom when UI component tests arrive.
+    // enough; engine and UI tests opt into jsdom per file
+    // (`// @vitest-environment jsdom`).
     environment: "node",
     // e2e/*.spec.ts belongs to Playwright, not Vitest.
     include: ["src/**/*.test.{ts,tsx}"],

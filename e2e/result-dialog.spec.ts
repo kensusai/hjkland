@@ -6,9 +6,7 @@
  * focus race with CodeMirror actually bites.
  */
 import { expect, test } from "@playwright/test";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore plain ESM helper shared with the drive scripts
-import { pressKeys, resetDatabase } from "./lib.mjs";
+import { pressKeys, resetDatabase } from "./lib";
 
 test("Enter advances the result dialog; stray keys never edit the buffer", async ({
   page,

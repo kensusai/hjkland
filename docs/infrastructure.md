@@ -15,7 +15,7 @@
 
 ## デプロイ
 
-- `main` への push ごとに Deploy ワークフローがビルド(`BASE_PATH=/hjkland/`)→ Pages へ公開。手動再デプロイは workflow_dispatch。
+- `main` への push で CI が成功すると、Deploy ワークフローがそのコミットをビルド(`BASE_PATH=/hjkland/`)→ Pages へ公開(CI が落ちた push は公開されない)。手動再デプロイは workflow_dispatch。
 - Pages は `build_type=workflow`(ブランチ配信ではなくアーティファクト配信)。
 - ロールバック: 過去のコミットを revert して push(デプロイは常に main の内容)。
 

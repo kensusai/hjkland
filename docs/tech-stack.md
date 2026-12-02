@@ -44,7 +44,7 @@
 
 ## vim エンジン(→ 詳細は ADR-0006)
 
-- **採用**: CodeMirror 6 + `@replit/codemirror-vim`。`src/vim/` で `VimEngine` ポート(ADR-0003)にラップし、ライブラリ API を ui/core に漏らさない。
+- **採用**: CodeMirror 6 + `@replit/codemirror-vim`。CodeMirror は直接 import する `@codemirror/commands` / `state` / `view` を依存に宣言する(まとめパッケージ `codemirror` は使わない)。`src/vim/` で `VimEngine` ポート(ADR-0003)にラップし、ライブラリ API を ui/core に漏らさない。
 - **理由**: カリキュラム範囲(移動・オペレータ・テキストオブジェクト・検索置換・レジスタ)をカバーする実績あるエミュレーション。CodeMirror 6 本体が軽量・モジュール式で起動サクサク要件と合う。
 - **不採用**: monaco-vim(Monaco が重い。VS Code 由来の巨大バンドルは即起動に不利)/ vim.wasm(再現度は完璧だが WASM ロードが重く、キーストローク計測・バッファ検査の統合が困難)/ 自前エンジン(工数が支配的。ポート化してあるので将来の選択肢として温存)。
 - **注意**: エリア4「複数ファイル/バッファ操作」はエンジンの守備範囲外として、アプリ側(ui + core)でバッファ切替を実装する。エンジンへの要求は常に単一バッファ。
@@ -86,7 +86,7 @@
 ## テスト
 
 - **採用(ユニット)**: Vitest + @testing-library/react。core の業務ルール R1〜R19 は UI なしの純粋関数テストとして網羅する(core/shell 構成の主目的)。
-- **採用(実ブラウザ検証)**: Playwright(dev)。M5 で採用。検証スクリプトは `e2e/*.mjs`(`npm run dev` に対して手動起動)。**採用理由**: ユニットテスト(jsdom + `sendKey`)が本番の DOM 入力経路を通らず、キーストローク計測の取りこぼしバグを見逃した。vim エンジンのように入力をライブラリに委譲する画面は、実ブラウザでの自動プレイ検証が必須(`docs/vim-coverage.md` の 🖥 項目もこれで潰す)。**CI 統合済み**: `e2e/smoke.spec.ts`(@playwright/test)が push ごとに実行される(所要 +1分弱、ブラウザはキャッシュ)。深いフロー(デイリー凍結・弱点ドリル等)は手動ドライブ(`e2e/drive-*.mjs`)のままで、リリース前に流す(docs/monitoring.md)。
+- **採用(実ブラウザ検証)**: Playwright(dev)。M5 で採用。検証は `e2e/*.spec.ts`(`npm run e2e`)。本番 URL 向けの計測・確認スクリプトだけ `e2e/*.mjs`(手動起動)。**採用理由**: ユニットテスト(jsdom + `sendKey`)が本番の DOM 入力経路を通らず、キーストローク計測の取りこぼしバグを見逃した。vim エンジンのように入力をライブラリに委譲する画面は、実ブラウザでの自動プレイ検証が必須(`docs/vim-coverage.md` の 🖥 項目もこれで潰す)。**CI 統合済み**: `e2e/smoke.spec.ts`(@playwright/test)が push ごとに実行される(所要 +1分弱、ブラウザはキャッシュ)。深いフロー(デイリー凍結・弱点ドリル等)は手動ドライブ(`e2e/drive-*.mjs`)のままで、リリース前に流す(docs/monitoring.md)。
 - **不採用**: Jest(Vite との統合で Vitest に一日の長)。
 - **補助**: fake-indexeddb(dev)— storage 層の結合テスト(保存→リロード→復元)を Node 上で実行するため。ブラウザ実物での検証は E2E 導入時に統合。
 

@@ -45,6 +45,16 @@ async function mountEngine(page: Page): Promise<void> {
   });
 }
 
+/** Wait until focus is back in the buffer after an Ex / search command. The
+ * panel hands focus back asynchronously after Enter; keys sent before that
+ * land in the old panel instead of the next exercise. (The panel element
+ * itself may stay to show a message, so focus is the signal.) */
+async function focusBackInBuffer(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => document.activeElement?.classList.contains("cm-content") === true,
+  );
+}
+
 async function replay(page: Page, exercises: Replayable[]): Promise<string[]> {
   const failures: string[] = [];
   for (const exercise of exercises) {
@@ -65,17 +75,21 @@ async function replay(page: Page, exercises: Replayable[]): Promise<string[]> {
     }, exercise.initial);
     for (const token of exercise.solution) {
       if (token.startsWith(":")) {
-        // An Ex command is typed as its characters plus Enter.
-        // The command line is a panel that takes focus after ":"; on a slow
-        // machine the rest of the command can outrun it.
+        // An Ex command is typed as its characters plus Enter. The command
+        // line is a panel that takes focus after ":"; on a slow machine the
+        // rest of the command can outrun it.
         await page.keyboard.press(":");
-        await page.locator(".cm-vim-panel input").waitFor();
+        await page.waitForFunction(
+          () => document.activeElement?.closest(".cm-vim-panel") != null,
+        );
         for (const ch of token.slice(1)) {
           await page.keyboard.press(ch === " " ? "Space" : ch);
         }
         await page.keyboard.press("Enter");
+        await focusBackInBuffer(page);
       } else {
         await page.keyboard.press(KEYMAP[token] ?? token);
+        if (token === "<CR>") await focusBackInBuffer(page);
       }
     }
     // Wait for the buffer to settle on the target instead of a fixed pause

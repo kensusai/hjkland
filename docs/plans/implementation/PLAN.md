@@ -63,6 +63,5 @@
 
 ## 進め方のルール
 
-- 各マイルストーン着手時に該当フェーズの SKILL.md(backend-development / frontend-development / infra-construction / monitoring-design)を確認し、成果物ドキュメント(docs/backend.md 等)を随時作る。
 - 暫定判断(domain.md P1〜P9)は実装で確定したら本文ルールに昇格させる。
 - 計画の変更はこのファイルを更新してから行う。

@@ -15,7 +15,7 @@ description: 日本語の指示からHTMLデザインモックを作成し、Fig
 2. **モックを作成。** `design/mockups/<画面名>.html` に、下の「HTML作成ルール」に従って書く。複数案を求められたら `<画面名>-a.html` / `-b.html` のように分ける。
 3. **確認。** ブラウザで開いて崩れがないことを確認し、ユーザーに見せる(macOS なら `open design/mockups/<画面名>.html`)。フィードバックを反映して確定する。
 4. **Figmaへの取り込みを案内。** 確定したら、下の「Figmaへの取り込み手順」を伝える。
-5. **実装への橋渡し。** モックの `:root` に定義したデザイントークンとコンポーネント分割案を整理し、`docs/frontend.md` があれば画面設計の節に対応を追記する。実装自体は `skills/add-feature` や frontend-development フェーズで行う(モックが仕様)。
+5. **実装への橋渡し。** モックの `:root` に定義したデザイントークンとコンポーネント分割案を整理し、`docs/frontend.md` があれば画面設計の節に対応を追記する。実装自体は `skills/add-feature/SKILL.md` に従い、`docs/frontend.md` のルールで行う(モックが仕様)。
 
 ## HTML作成ルール(html.to.design 互換のため必須)
 

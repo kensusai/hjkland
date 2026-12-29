@@ -1,6 +1,6 @@
 /**
- * Command quiz screen — the phone-friendly, tap-only mode reached from the
- * daily reminder (route "quiz"; deep link ?mode=quiz). Mobile-first layout
+ * Command quiz screen — the phone-friendly, tap-only mode (route "quiz"; deep
+ * link ?mode=quiz). Mobile-first layout
  * (no 1440 desktop frame): full width, big tap targets. Finishing counts as
  * the day's learning activity so the streak can be kept from a phone.
  */

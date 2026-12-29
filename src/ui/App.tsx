@@ -70,7 +70,7 @@ export function App({
         }
         if (cancelled) return;
         const appStore = createAppStore(store, clock, profile, backupSync);
-        // Deep link from the daily reminder: ?mode=quiz opens the phone quiz.
+        // Deep link: ?mode=quiz opens the phone quiz directly.
         const params = new URLSearchParams(window.location.search);
         if (params.get("mode") === "quiz") {
           appStore.getState().navigate({ screen: "quiz" });

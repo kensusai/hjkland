@@ -77,8 +77,8 @@
 
 ## インフラ / デプロイ
 
-- **採用**: GitHub Pages(静的配信)+ GitHub Actions(ビルド・デプロイ・通知 cron ※ADR-0004)。
-- **理由**: リポジトリと同じ場所で完結し無料。通知スケジューラ(ADR-0004)が GitHub Actions 前提のため、リポジトリの GitHub 化と合わせて一石二鳥。
+- **採用**: GitHub Pages(静的配信)+ GitHub Actions(ビルド・デプロイ)。
+- **理由**: リポジトリと同じ場所で完結し無料。
 - **不採用**: Cloudflare Pages / Netlify(いずれも良いが管理対象が増える。GitHub Pages で不足が出たら再検討)。
 - **見直し条件**: プライベートリポジトリのまま Pages を使う場合の制約(プラン)に当たったら Cloudflare Pages を再検討。
 - **補足**: vite-plugin-pwa による Service Worker キャッシュで再訪時の即時起動(非機能要件)を実現する。導入は CI 構築フェーズの後(キャッシュはデバッグを難しくするため、開発初期は入れない)。

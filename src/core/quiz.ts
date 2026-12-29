@@ -1,6 +1,6 @@
 /**
- * Command quiz (owner request): a keyboard-free recognition drill for phones,
- * reachable from the daily reminder. The player taps which command performs a
+ * Command quiz (owner request): a keyboard-free recognition drill for phones.
+ * The player taps which command performs a
  * shown change. Completing a quiz counts as the day's learning activity
  * (streak, R8) so the habit can be kept from a phone; it grants no XP or
  * medals (recognition, not execution).

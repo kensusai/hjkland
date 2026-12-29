@@ -4,7 +4,7 @@
 
 ## CI 基盤の選定と理由
 
-**GitHub Actions**。リポジトリのホスト(GitHub)に合わせる原則どおり。デプロイ先(GitHub Pages)・通知スケジューラ(ADR-0004 の cron)と同じ基盤に揃い、管理対象が増えない。`docs/tech-stack.md` にも記録済み。
+**GitHub Actions**。リポジトリのホスト(GitHub)に合わせる原則どおり。デプロイ先(GitHub Pages)と同じ基盤に揃い、管理対象が増えない。`docs/tech-stack.md` にも記録済み。
 
 ## パイプライン構成
 
@@ -43,7 +43,7 @@
 ## シークレット管理
 
 - **この CI パイプラインはシークレットを一切使わない**(`permissions: contents: read` のみ)。
-- 使っているシークレットは通知ワークフロー(`notify.yml`、ADR-0004)の `NTFY_TOPIC` のみ。GitHub Secrets に置き、ワークフローファイル・ログに平文を書かない(ntfy トピック名は事実上の認証情報として扱う)。
+- リポジトリに登録している GitHub Secrets は無い。
 - リポジトリに `.env`・認証情報をコミットしない(CLAUDE.md 禁止事項)。アプリ用のシークレットはリポジトリに存在しない: 任意のクラウドバックアップ(ADR-0008)のトークンはオーナーのブラウザの localStorage にだけあり、ビルドにも CI にも渡らない。
 
 ## ブランチ保護
@@ -56,7 +56,7 @@
 ## デプロイトリガー(CD への接続点)
 
 - `main` への push で CI が**成功したら**、`deploy.yml`(`workflow_run`)がそのコミットをビルドして GitHub Pages へ公開(https://kensusai.github.io/hjkland/)。lint・テスト・e2e のどれかが落ちた push は公開されない。Pages への書き込み権限は deploy ジョブだけが持つ。詳細は `docs/infrastructure.md`。
-- 通知 cron は `notify.yml`(毎日 11:00 UTC)。Secret `NTFY_TOPIC` 未設定なら何もしない。CI/デプロイ/通知は役割ごとに別ワークフロー。
+- CI とデプロイは役割ごとに別ワークフロー。
 
 ## 失敗時の運用
 

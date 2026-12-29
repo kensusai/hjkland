@@ -32,6 +32,6 @@ vim のカーソルを乗りこなす遊園地。vim が苦手な人が、楽し
 ```sh
 npm install     # 依存のインストール
 npm run dev     # 開発サーバー (http://localhost:5173)
-npm run check   # CI と同じ全チェック(lint → format → 型 → テスト → ビルド)
+npm run check   # CI と同じ全チェック(lint → format → 型 → テスト → ビルド → e2e)
 npm run e2e     # 実ブラウザのスモークテスト
 ```
